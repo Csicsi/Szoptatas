@@ -26,12 +26,13 @@ class DashboardActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        L.load(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(32))
         }
         root.addView(TextView(this).apply {
-            text = "Áttekintés"
+            text = L.t("Áttekintés", "Übersicht", "Overview")
             textSize = 30f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(getColor(R.color.text))
@@ -42,7 +43,7 @@ class DashboardActivity : Activity() {
             setPadding(0, 0, 0, dp(12))
             listOf(7, 14, 30).forEach { n ->
                 val b = TextView(this@DashboardActivity).apply {
-                    text = "$n nap"
+                    text = "$n ${L.t("nap", "Tage", "days")}"
                     textSize = 14f
                     setPadding(dp(14), dp(8), dp(14), dp(8))
                     setOnClickListener { days = n; render() }
@@ -86,40 +87,40 @@ class DashboardActivity : Activity() {
         // daily timeline: when feeds happened, how long, how close together
         val timelineDays = minOf(days, 14)
         content.addView(card(
-            "Etetések napi idővonala",
+            L.t("Etetések napi idővonala", "Mahlzeiten im Tagesverlauf", "Feeds through the day"),
             TimelineView(this).apply {
                 selected = selectedDay
                 set(Stats.timeline(this@DashboardActivity, timelineDays))
                 onDayClick = { selectedDay = it; render() }
             },
-            note("Koppints egy napra a részletekhez."),
+            note(L.t("Koppints egy napra a részletekhez.", "Tippe auf einen Tag für Details.", "Tap a day for details.")),
             legend(
-                TimelineView.LEFT to "szopi bal",
-                TimelineView.RIGHT to "szopi jobb",
-                TimelineView.UNKNOWN to "szopi (oldal nélkül)",
+                TimelineView.LEFT to L.t("szopi bal", "Stillen links", "breast left"),
+                TimelineView.RIGHT to L.t("szopi jobb", "Stillen rechts", "breast right"),
+                TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
             ),
-            legend(TimelineView.FORMULA to "tápszer (üveg)", TimelineView.MILK to "anyatej (üveg)"),
-            legend(LONG_GAP to "szünet 2,5 ó felett"),
+            legend(TimelineView.FORMULA to L.t("tápszer (üveg)", "Säuglingsmilch (Flasche)", "formula (bottle)"), TimelineView.MILK to L.t("anyatej (üveg)", "Muttermilch (Flasche)", "breast milk (bottle)")),
+            legend(LONG_GAP to L.t("szünet 2,5 ó felett", "Pause über 2,5 Std", "break over 2.5 h")),
         ))
 
         dayDetailCard()
 
         val gaps = Stats.feedGaps(this)
-        val gapText = if (gaps.isEmpty()) "Az elmúlt 24 órában nincs elég adat." else {
-            "Elmúlt 24 óra: ${gaps.size + 1} etetés (szopi + üveg) · átlagos szünet ${hm(gaps.average().roundToInt().toLong())} · leghosszabb ${hm(gaps.max())}"
+        val gapText = if (gaps.isEmpty()) L.t("Az elmúlt 24 órában nincs elég adat.", "Zu wenig Daten in den letzten 24 Std.", "Not enough data in the last 24 h.") else {
+            L.t("Elmúlt 24 óra", "Letzte 24 Std", "Last 24 h") + ": ${gaps.size + 1} " + L.t("etetés (szopi + üveg)", "Mahlzeiten (Brust + Flasche)", "feeds (breast + bottle)") + " · " + L.t("átlagos szünet", "Pause im Schnitt", "average break") + " ${hm(gaps.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gaps.max())}"
         }
         content.addView(card(
-            "Szopi naponta",
+            L.t("Szopi naponta", "Stillen pro Tag", "Breastfeeds per day"),
             BarChartView(this).apply { set(labels, listOf(ACCENT to stats.map { it.feeds.toFloat() })) },
             note(stats.filter { it.feedMinutes > 0 }.let { d ->
-                if (d.isEmpty()) "Időtartam: nincs -tól-ig adat."
-                else "Átlagosan ${d.map { it.feedMinutes }.average().roundToInt()} perc szopi naponta"
+                if (d.isEmpty()) L.t("Időtartam: nincs -tól-ig adat.", "Dauer: keine Von-bis-Daten.", "Duration: no from–to data.")
+                else L.t("Átlagosan", "Im Schnitt", "On average") + " ${d.map { it.feedMinutes }.average().roundToInt()} " + L.t("perc szopi naponta", "Min Stillen pro Tag", "min breastfeeding per day")
             }),
             note(gapText),
         ))
 
         content.addView(card(
-            "Pelus naponta",
+            L.t("Pelus naponta", "Windeln pro Tag", "Nappies per day"),
             BarChartView(this).apply {
                 set(
                     labels,
@@ -130,26 +131,26 @@ class DashboardActivity : Activity() {
                     segmentText = listOf(Color.parseColor("#3A2E05"), Color.WHITE),
                 )
             },
-            legend(PEE to "pisis", POO to "kakis"),
-            note("Ma: ${stats.last().wet} pisis · ${stats.last().dirty} kakis"),
+            legend(PEE to L.t("pisis", "nass", "wet"), POO to L.t("kakis", "Stuhl", "dirty")),
+            note(L.t("Ma", "Heute", "Today") + ": ${stats.last().wet} " + L.t("pisis", "nass", "wet") + " · ${stats.last().dirty} " + L.t("kakis", "Stuhl", "dirty")),
         ))
 
         if (stats.any { it.formulaMl + it.breastMilkMl > 0 }) {
             content.addView(card(
-                "Táp és anyatej (ml)",
+                L.t("Táp és anyatej (ml)", "Säuglingsmilch und Muttermilch (ml)", "Formula and breast milk (ml)"),
                 BarChartView(this).apply {
                     set(labels, listOf(
                         FORMULA to stats.map { it.formulaMl.toFloat() },
                         MILK to stats.map { it.breastMilkMl.toFloat() },
                     ))
                 },
-                legend(FORMULA to "tápszer", MILK to "anyatej"),
+                legend(FORMULA to L.t("tápszer", "Säuglingsmilch", "formula"), MILK to L.t("anyatej", "Muttermilch", "breast milk")),
             ))
         }
 
         if (stats.any { it.momPeeMl > 0 }) {
             content.addView(card(
-                "Anya pisi (ml)",
+                L.t("Anya pisi (ml)", "Urin Mama (ml)", "Mother's urine (ml)"),
                 BarChartView(this).apply { set(labels, listOf(MOM to stats.map { it.momPeeMl.toFloat() })) },
             ))
         }
@@ -159,8 +160,8 @@ class DashboardActivity : Activity() {
     private fun dayDetailCard() {
         val today = Stats.startOfDay(System.currentTimeMillis())
         val (before, items) = Stats.dayDetail(this, selectedDay)
-        val dayName = SimpleDateFormat("MMM d. EEEE", Locale("hu")).format(Date(selectedDay)) +
-            if (selectedDay == today) " (ma)" else ""
+        val dayName = SimpleDateFormat(L.t("MMM d. EEEE", "EEEE, d. MMM", "EEEE, MMM d"), L.locale).format(Date(selectedDay)) +
+            if (selectedDay == today) " (" + L.t("ma", "heute", "today") + ")" else ""
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -194,18 +195,18 @@ class DashboardActivity : Activity() {
             list.addView(itemRow(item))
             prev = item
         }
-        if (items.isEmpty()) list.addView(note("Erre a napra nincs etetés rögzítve."))
+        if (items.isEmpty()) list.addView(note(L.t("Erre a napra nincs etetés rögzítve.", "Für diesen Tag ist nichts eingetragen.", "Nothing logged for this day.")))
 
         val head = buildList {
-            add("${feeds.size} szopi" + if (known.isNotEmpty()) " · ${hm(totalMin)} összesen · átlag ${hm(totalMin / known.size)}" else "")
+            add("${feeds.size} " + L.t("szopi", "× Stillen", "breastfeeds") + if (known.isNotEmpty()) " · ${hm(totalMin)} " + L.t("összesen", "gesamt", "total") + " · " + L.t("átlag", "Schnitt", "avg") + " ${hm(totalMin / known.size)}" else "")
             val bottles = items.count { it.bottle != null }
-            if (bottles > 0) add("$bottles üveg")
+            if (bottles > 0) add("$bottles " + L.t("üveg", "Flaschen", "bottles"))
             val longGaps = gapsMin.count { it >= LONG_GAP_MIN }
-            if (longGaps > 0) add("$longGaps hosszú szünet (2,5 ó+) · összesen ${hm(gapsMin.filter { it >= LONG_GAP_MIN }.sum())}")
-            if (gapsMin.isNotEmpty()) add("átlag szünet ${hm(gapsMin.average().roundToInt().toLong())} · leghosszabb ${hm(gapsMin.max())}")
+            if (longGaps > 0) add("$longGaps " + L.t("hosszú szünet (2,5 ó+)", "lange Pausen (2,5 Std+)", "long breaks (2.5 h+)") + " · " + L.t("összesen", "gesamt", "total") + " ${hm(gapsMin.filter { it >= LONG_GAP_MIN }.sum())}")
+            if (gapsMin.isNotEmpty()) add(L.t("átlag szünet", "Pause im Schnitt", "average break") + " ${hm(gapsMin.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gapsMin.max())}")
         }.joinToString("\n")
 
-        content.addView(card("Nap részletei", nav, note(head), list))
+        content.addView(card(L.t("Nap részletei", "Tagesdetails", "Day details"), nav, note(head), list))
     }
 
     private fun itemRow(item: TimelineItem): View {
@@ -219,13 +220,13 @@ class DashboardActivity : Activity() {
         }
         val time = when {
             item.bottle != null || !item.hasLength -> fmt.format(Date(item.start))
-            item.running -> "${fmt.format(Date(item.start))}–most"
+            item.running -> "${fmt.format(Date(item.start))}–" + L.t("most", "jetzt", "now")
             else -> "${fmt.format(Date(item.start))}–${fmt.format(Date(item.end))}"
         }
         val what = when {
-            item.bottle != null -> "${item.bottle} (üveg)"
-            !item.hasLength -> "${item.side?.label ?: "szopi"} · ? p"
-            else -> "${item.side?.label ?: "szopi"} · $mins p" + if (item.running) " (fut)" else ""
+            item.bottle != null -> L.entry("${item.bottle} (üveg)")
+            !item.hasLength -> "${item.side?.let { L.side(it) } ?: L.t("szopi", "Stillen", "breastfeed")} · ? " + L.t("p", "Min", "min")
+            else -> "${item.side?.let { L.side(it) } ?: L.t("szopi", "Stillen", "breastfeed")} · ${hm(mins)}" + if (item.running) " (" + L.t("fut", "läuft", "running") + ")" else ""
         }
         // bar length: 60 min = full width, so long feeds stand out
         val frac = if (item.bottle != null || !item.hasLength) 0f else (mins / 60f).coerceIn(0.04f, 1f)
@@ -266,7 +267,7 @@ class DashboardActivity : Activity() {
     private fun gapRow(minutes: Long): View {
         val long = minutes >= LONG_GAP_MIN
         val label = TextView(this).apply {
-            text = if (long) "hosszú szünet ${hm(minutes)}" else "szünet ${hm(minutes)}"
+            text = (if (long) L.t("hosszú szünet", "lange Pause", "long break") else L.t("szünet", "Pause", "break")) + " ${hm(minutes)}"
             textSize = if (long) 13f else 12f
             if (long) {
                 setTextColor(Color.WHITE)
@@ -302,24 +303,24 @@ class DashboardActivity : Activity() {
             .filter { it.first >= 0 }
         val chart = WeightChartView(this).apply { set(points) }
         val last = points.maxByOrNull { it.first }
-        val summary = if (last == null) "Még nincs súly rögzítve." else {
+        val summary = if (last == null) L.t("Még nincs súly rögzítve.", "Noch kein Gewicht eingetragen.", "No weight logged yet.") else {
             val p = Growth.percentile(last.first, last.second)
             val pText = when {
                 p < 1 -> "<1."
                 p > 99 -> ">99."
                 else -> "${p.roundToInt()}."
             }
-            "Utolsó: ${(last.second * 1000).roundToInt()} g · ${last.first.toInt()}. nap · $pText percentilis"
+            L.t("Utolsó", "Zuletzt", "Last") + ": ${(last.second * 1000).roundToInt()} g · " + L.t("${last.first.toInt()}. nap", "Tag ${last.first.toInt()}", "day ${last.first.toInt()}") + " · $pText " + L.t("percentilis", "Perzentile", "percentile")
         }
         val birthText = TextView(this).apply {
-            text = "Születés: ${SimpleDateFormat("yyyy.MM.dd.", Locale.getDefault()).format(Date(birth))} (módosítás)"
+            text = L.t("Születés", "Geburt", "Born") + ": ${SimpleDateFormat(L.t("yyyy.MM.dd.", "dd.MM.yyyy", "yyyy-MM-dd"), L.locale).format(Date(birth))} (" + L.t("módosítás", "ändern", "change") + ")"
             textSize = 13f
             setTextColor(getColor(R.color.muted))
             setPadding(dp(4), dp(6), 0, 0)
             setOnClickListener { pickBirthDate() }
         }
         content.addView(card(
-            "Súly",
+            L.t("Súly", "Gewicht", "Weight"),
             chart,
             TextView(this).apply {
                 text = summary
@@ -327,8 +328,8 @@ class DashboardActivity : Activity() {
                 setTextColor(getColor(R.color.text))
                 setPadding(dp(4), dp(8), 0, 0)
             },
-            note("WHO 2006 növekedési görbe, fiúk (P3, P15, P50, P85, P97). " +
-                "Az első napokban a súlycsökkenés normális; kérdés esetén a gyerekorvos dönt."),
+            note(L.t("WHO 2006 növekedési görbe, fiúk (P3, P15, P50, P85, P97). ", "WHO-Wachstumskurve 2006, Buben (P3, P15, P50, P85, P97). ", "WHO 2006 growth chart, boys (P3, P15, P50, P85, P97). ") +
+                L.t("Az első napokban a súlycsökkenés normális; kérdés esetén a gyerekorvos dönt.", "Gewichtsabnahme in den ersten Tagen ist normal; bei Fragen entscheidet der Kinderarzt.", "Weight loss in the first days is normal; ask your paediatrician if in doubt.")),
             birthText,
         ))
     }
@@ -392,7 +393,7 @@ class DashboardActivity : Activity() {
         }
     }
 
-    private fun hm(minutes: Long) = if (minutes >= 60) "${minutes / 60} ó ${minutes % 60} p" else "$minutes p"
+    private fun hm(minutes: Long) = L.hm(minutes)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

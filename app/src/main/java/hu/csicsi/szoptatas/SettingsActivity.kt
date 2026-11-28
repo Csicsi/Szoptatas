@@ -27,11 +27,12 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        L.load(this)
         val pad = (16 * resources.displayMetrics.density).toInt()
         info = TextView(this).apply {
             textSize = 18f
             setPadding(pad, pad, pad, pad)
-            setText(R.string.pick_calendar)
+            text = L.t("Melyik naptárba kerüljenek a bejegyzések?", "In welchen Kalender sollen die Einträge?", "Which calendar should entries go to?")
         }
         list = ListView(this).apply { choiceMode = ListView.CHOICE_MODE_SINGLE }
         setContentView(LinearLayout(this).apply {
@@ -51,7 +52,7 @@ class SettingsActivity : Activity() {
         if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) {
             loadCalendars()
         } else {
-            info.setText(R.string.need_permission)
+            info.text = L.t("Naptár-engedély szükséges.", "Kalenderberechtigung nötig.", "Calendar permission needed.")
         }
     }
 
@@ -82,7 +83,7 @@ class SettingsActivity : Activity() {
             enableSync(id)
             Feeding.setCalendarId(this, id)
             FeedWidget.refreshAll(this)
-            Toast.makeText(this, R.string.saved, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, L.t("Mentve.", "Gespeichert.", "Saved."), Toast.LENGTH_LONG).show()
             finish()
         }
     }

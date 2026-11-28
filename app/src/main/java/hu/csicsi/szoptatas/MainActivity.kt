@@ -82,6 +82,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        L.load(this)
         setContentView(buildUi().apply { padForSystemBars() })
     }
 
@@ -89,7 +90,7 @@ class MainActivity : Activity() {
         super.onResume()
         val granted = checkSelfPermission(Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
         if (!granted || Feeding.calendarId(this) < 0) {
-            status.setText(R.string.setup_needed)
+            status.text = L.t("Koppints a menüre: naptár kiválasztása", "Menü: Kalender wählen", "Menu: choose calendar")
             if (!setupShown) {
                 setupShown = true // open once; avoid a loop if the user backs out
                 startActivity(Intent(this, SettingsActivity::class.java))
@@ -177,23 +178,23 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setTextColor(c(R.color.text))
         }
-        btnLeft = bigButton("Bal", c(R.color.neutral), R.drawable.ic_left, c(R.color.on_neutral)) {
+        btnLeft = bigButton(L.side(Side.LEFT), c(R.color.neutral), R.drawable.ic_left, c(R.color.on_neutral)) {
             afterFeedChange(Feeding.start(this, Side.LEFT))
         }
-        btnRight = bigButton("Jobb", c(R.color.neutral), R.drawable.ic_right, c(R.color.on_neutral)) {
+        btnRight = bigButton(L.side(Side.RIGHT), c(R.color.neutral), R.drawable.ic_right, c(R.color.on_neutral)) {
             afterFeedChange(Feeding.start(this, Side.RIGHT))
         }
         val btnStop = bigButton("Stop", STOP, R.drawable.ic_stop) { afterFeedChange(Feeding.stop(this)) }
-        feedCard = card("Szoptatás", wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop))
+        feedCard = card(L.t("Szoptatás", "Stillen", "Breastfeeding"), wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop))
         root.addView(feedCard)
 
         // nappies
         root.addView(card(
-            "Pelus",
+            L.t("Pelus", "Windeln", "Nappies"),
             row(
-                bigButton("Pisis", PEE, R.drawable.ic_drop, PEE_TEXT) { guarded("Pisis pelus", 5 * MIN) { log("Pisis pelus") } },
-                bigButton("Kakis", POO, R.drawable.ic_poop) { guarded("Kakis pelus", 5 * MIN) { log("Kakis pelus") } },
-                bigButton("Mindkettő", POO, R.drawable.ic_both) {
+                bigButton(L.t("Pisis", "Nass", "Wet"), PEE, R.drawable.ic_drop, PEE_TEXT) { guarded("Pisis pelus", 5 * MIN) { log("Pisis pelus") } },
+                bigButton(L.t("Kakis", "Stuhl", "Dirty"), POO, R.drawable.ic_poop) { guarded("Kakis pelus", 5 * MIN) { log("Kakis pelus") } },
+                bigButton(L.t("Mindkettő", "Beides", "Both"), POO, R.drawable.ic_both) {
                     guarded("Kakis pisis pelus", 5 * MIN) { log("Kakis pisis pelus") }
                 }.apply {
                     background = gradient(PEE_DARK, POO)
@@ -202,10 +203,10 @@ class MainActivity : Activity() {
         ))
 
         root.addView(card(
-            "Etetés",
+            L.t("Etetés", "Fläschchen", "Bottle"),
             row(
-                bigButton("Tápszer", FORMULA, R.drawable.ic_bottle) { guarded("Tápszer", 15 * MIN) { askMl("Tápszer") } },
-                bigButton("Anyatej", MILK, R.drawable.ic_milk) { guarded("Anyatej", 15 * MIN) { askMl("Anyatej") } },
+                bigButton(L.t("Tápszer", "Säuglingsmilch", "Formula"), FORMULA, R.drawable.ic_bottle) { guarded("Tápszer", 15 * MIN) { askMl("Tápszer") } },
+                bigButton(L.t("Anyatej", "Muttermilch", "Breast milk"), MILK, R.drawable.ic_milk) { guarded("Anyatej", 15 * MIN) { askMl("Anyatej") } },
             ),
         ))
 
@@ -215,18 +216,18 @@ class MainActivity : Activity() {
                 Reminder.schedule(this)
             }
         }.apply { maxLines = 2 }
-        btnMomPee = bigButton("Pisi (ml)", MOM, R.drawable.ic_cup) { guarded("Anya pisi", 2 * MIN) { askMomPee() } }.apply { maxLines = 2 }
-        root.addView(card("Anya", row(btnIbuprofen, btnMomPee)))
+        btnMomPee = bigButton(L.t("Pisi (ml)", "Urin (ml)", "Urine (ml)"), MOM, R.drawable.ic_cup) { guarded("Anya pisi", 2 * MIN) { askMomPee() } }.apply { maxLines = 2 }
+        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnIbuprofen, btnMomPee)))
 
-        btnVitamin = bigButton("D-vitamin", VITAMIN, R.drawable.ic_sun) {
+        btnVitamin = bigButton(L.t("D-vitamin", "Vitamin D", "Vitamin D"), VITAMIN, R.drawable.ic_sun) {
             guarded("vitamin", sinceMidnight = true, contains = true) { log("D-vitamin (Noel)") }
         }
         root.addView(card(
-            "Egyéb",
+            L.t("Egyéb", "Sonstiges", "Other"),
             row(
                 btnVitamin,
-                bigButton("Súly", GREY, R.drawable.ic_scale) { guarded("Súly", 15 * MIN) { askWeight() } },
-                bigButton("Jegyzet", GREY, R.drawable.ic_note) { askNote() },
+                bigButton(L.t("Súly", "Gewicht", "Weight"), GREY, R.drawable.ic_scale) { guarded("Súly", 15 * MIN) { askWeight() } },
+                bigButton(L.t("Jegyzet", "Notiz", "Note"), GREY, R.drawable.ic_note) { askNote() },
             ),
         ))
 
@@ -239,7 +240,7 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         val shift = TextView(this).apply {
-            text = "−5 PERC"
+            text = L.t("−5 PERC", "−5 MIN", "−5 MIN")
             textSize = 14f
             letterSpacing = 0.08f
             setTextColor(Color.parseColor("#F48FB1"))
@@ -247,7 +248,7 @@ class MainActivity : Activity() {
             setOnClickListener { shiftLast() }
         }
         val undo = TextView(this).apply {
-            text = "VISSZAVONÁS"
+            text = L.t("VISSZAVONÁS", "RÜCKGÄNGIG", "UNDO")
             textSize = 14f
             letterSpacing = 0.08f
             setTextColor(Color.parseColor("#F48FB1"))
@@ -319,7 +320,7 @@ class MainActivity : Activity() {
             return
         }
         haptic(true)
-        val text = if (shiftRunning) "$shiftTitle elindítva · ${hhmm(newStart)}" else "$shiftTitle · ${hhmm(newStart)}"
+        val text = if (shiftRunning) "$shiftTitle ${L.t("elindítva", "gestartet", "started")} · ${hhmm(newStart)}" else "${L.entry(shiftTitle)} · ${hhmm(newStart)}"
         val keepRunning = shiftRunning
         val keepTarget = shiftTarget
         showBanner(text, canUndo = !keepRunning, canShift = true)
@@ -332,7 +333,7 @@ class MainActivity : Activity() {
     private fun undoLast() {
         lastUri?.let { Feeding.delete(this, it) }
         lastUri = null
-        showBanner("Visszavonva", canUndo = false)
+        showBanner(L.t("Visszavonva", "Rückgängig gemacht", "Undone"), canUndo = false)
         FeedWidget.refreshAll(this)
         refresh()
     }
@@ -364,10 +365,10 @@ class MainActivity : Activity() {
         }
         val label = previous.title.substringBefore(" (")
         AlertDialog.Builder(this)
-            .setTitle("Már rögzítve")
-            .setMessage("$label ${hhmm(previous.start)}-kor már be lett írva. Mégis hozzáadod?")
-            .setPositiveButton("Igen, újat") { _, _ -> action() }
-            .setNegativeButton("Mégse", null)
+            .setTitle(L.t("Már rögzítve", "Schon eingetragen", "Already logged"))
+            .setMessage(L.t("$label ${hhmm(previous.start)}-kor már be lett írva. Mégis hozzáadod?", "${L.entry(label)} wurde um ${hhmm(previous.start)} schon eingetragen. Trotzdem hinzufügen?", "${L.entry(label)} was already logged at ${hhmm(previous.start)}. Add anyway?"))
+            .setPositiveButton(L.t("Igen, újat", "Ja, neu", "Yes, add")) { _, _ -> action() }
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
     }
 
@@ -379,7 +380,7 @@ class MainActivity : Activity() {
         var rightText = c(R.color.on_neutral)
         setRunningLook(running?.side)
         if (running != null) {
-            status.text = "kezdés ${hhmm(running.start)}"
+            status.text = "${L.t("kezdés", "Beginn", "started")} ${hhmm(running.start)}"
             showSince(running.start)
             if (running.side == Side.LEFT) { left = ACTIVE; leftText = Color.WHITE } else { right = ACTIVE; rightText = Color.WHITE }
         } else {
@@ -388,21 +389,24 @@ class MainActivity : Activity() {
             val bottleNewer = bottle != null && (last == null || bottle.time > last.end)
             val next = last?.side?.other()
             if (last == null && bottle == null) {
-                status.text = getString(R.string.no_entries)
+                status.text = L.t("Még nincs bejegyzés", "Noch keine Einträge", "No entries yet")
                 timer.stop()
                 timer.visibility = View.GONE
             } else if (bottleNewer) {
                 // a bottle also resets the timer, but is shown as a bottle, not as breastfeeding
-                status.text = "utolsó etetés: ${bottle!!.label} (üveg), ${hhmm(bottle.time)}" +
-                    (if (next != null) " · következő szopi: ${next.label}" else "") + " · azóta eltelt"
+                status.text = L.t("utolsó etetés", "letzte Mahlzeit", "last feed") + ": ${L.entry(bottle!!.label)} " +
+                    L.t("(üveg)", "(Flasche)", "(bottle)") + ", ${hhmm(bottle.time)}" +
+                    (if (next != null) " · ${L.t("következő szopi", "nächstes Stillen", "next breast")}: ${L.side(next)}" else "") +
+                    " · " + L.t("azóta eltelt", "seitdem", "since then")
                 showSince(bottle.time)
-                badge.text = "SZÜNET · ÜVEGBŐL ETETVE"
+                badge.text = L.t("SZÜNET · ÜVEGBŐL ETETVE", "PAUSE · FLASCHE GEGEBEN", "PAUSE · BOTTLE FED")
                 timer.setTextColor(FORMULA)
             } else {
                 status.text = if (next == null) {
-                    "utolsó szopi vége ${hhmm(last!!.end)} · azóta eltelt"
+                    L.t("utolsó szopi vége", "letztes Stillen bis", "last breastfeed ended") + " ${hhmm(last!!.end)} · " + L.t("azóta eltelt", "seitdem", "since then")
                 } else {
-                    "utolsó: ${next.other().label}, vége ${hhmm(last!!.end)} · következő: ${next.label} · azóta eltelt"
+                    "${L.t("utolsó", "zuletzt", "last")}: ${L.side(next.other())}, ${L.t("vége", "bis", "ended")} ${hhmm(last!!.end)} · " +
+                        "${L.t("következő", "nächste", "next")}: ${L.side(next)} · " + L.t("azóta eltelt", "seitdem", "since then")
                 }
                 showSince(last.end)
             }
@@ -413,20 +417,20 @@ class MainActivity : Activity() {
 
         val sum = Summary.load(this)
         chips.removeAllViews()
-        chip("${sum.feeds} szopi · ${sum.feedMinutes} perc")
-        chip("pisis ${sum.wet}")
-        chip("kakis ${sum.dirty}")
-        if (sum.formulaMl > 0) chip("táp ${sum.formulaMl} ml")
-        if (sum.breastMilkMl > 0) chip("anyatej ${sum.breastMilkMl} ml")
+        chip("${sum.feeds} ${L.t("szopi", "× Stillen", "feeds")} · ${sum.feedMinutes} ${L.t("perc", "Min", "min")}")
+        chip("${L.t("pisis", "nass", "wet")} ${sum.wet}")
+        chip("${L.t("kakis", "Stuhl", "dirty")} ${sum.dirty}")
+        if (sum.formulaMl > 0) chip("${L.t("táp", "Säuglingsmilch", "formula")} ${sum.formulaMl} ml")
+        if (sum.breastMilkMl > 0) chip("${L.t("anyatej", "Muttermilch", "breast milk")} ${sum.breastMilkMl} ml")
         sum.lastWeight?.let { chip("$it g") }
 
-        btnVitamin.text = if (sum.vitaminToday) "D-vitamin ma kész" else "D-vitamin"
+        btnVitamin.text = if (sum.vitaminToday) L.t("D-vitamin ma kész", "Vitamin D heute erledigt", "Vitamin D done today") else L.t("D-vitamin", "Vitamin D", "Vitamin D")
         btnVitamin.background = rounded(if (sum.vitaminToday) DONE else VITAMIN)
 
         lastIbuprofen = sum.lastIbuprofen
         updateIbuprofen()
 
-        btnMomPee.text = if (sum.momPeeCount == 0) "Pisi (ml)" else "Pisi · ma ${sum.momPeeMl} ml\n${sum.momPeeCount} alkalom"
+        btnMomPee.text = if (sum.momPeeCount == 0) L.t("Pisi (ml)", "Urin (ml)", "Urine (ml)") else "${L.t("Pisi · ma", "Urin · heute", "Urine · today")} ${sum.momPeeMl} ml\n${sum.momPeeCount} ${L.t("alkalom", "mal", "times")}"
 
 
         WearSync.publish(this)
@@ -437,7 +441,7 @@ class MainActivity : Activity() {
     /** Running: rose badge with pulsing dot, rose timer, outlined card. Pause: grey badge, muted timer. */
     private fun setRunningLook(side: Side?) {
         val running = side != null
-        badge.text = if (running) "SZOPI FUT · ${side!!.label.uppercase()}" else "SZÜNET"
+        badge.text = if (running) "${L.t("SZOPI FUT", "STILLEN LÄUFT", "FEEDING")} · ${L.side(side!!).uppercase(L.locale)}" else L.t("SZÜNET", "PAUSE", "PAUSE")
         badge.setTextColor(if (running) Color.WHITE else c(R.color.muted))
         (badge.parent as View).background = GradientDrawable().apply {
             setColor(if (running) ACTIVE else c(R.color.chip))
@@ -455,16 +459,17 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         val menu = android.widget.PopupMenu(this, anchor)
-        menu.menu.add(0, 1, 0, "Áttekintés, grafikonok")
-        menu.menu.add(0, 2, 1, "Ibuprofen időköz: ${Reminder.hours(this)} óra")
-        menu.menu.add(0, 3, 2, "Ibuprofen értesítés").apply {
+        menu.menu.add(0, 1, 0, L.t("Áttekintés, grafikonok", "Übersicht, Diagramme", "Overview, charts"))
+        menu.menu.add(0, 2, 1, L.t("Ibuprofen időköz", "Ibuprofen-Abstand", "Ibuprofen interval") + ": ${Reminder.hours(this)} " + L.t("óra", "Std", "h"))
+        menu.menu.add(0, 3, 2, L.t("Ibuprofen értesítés", "Ibuprofen-Erinnerung", "Ibuprofen reminder")).apply {
             isCheckable = true
             isChecked = Reminder.notifyOn(this@MainActivity)
         }
         val fa = FeedAlert.hours(this)
-        menu.menu.add(0, 6, 3, if (fa == 0) "Etetés emlékeztető: ki" else "Etetés emlékeztető: $fa óra után")
-        menu.menu.add(0, 4, 3, "Naptár beállítása")
-        menu.menu.add(0, 5, 4, "Naptár frissítése most")
+        menu.menu.add(0, 6, 3, L.t("Etetés emlékeztető", "Fütter-Erinnerung", "Feeding reminder") + ": " + (if (fa == 0) L.t("ki", "aus", "off") else "$fa " + L.t("óra után", "Std", "h")))
+        menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
+        menu.menu.add(0, 5, 4, L.t("Naptár frissítése most", "Kalender jetzt synchronisieren", "Sync calendar now"))
+        menu.menu.add(0, 7, 5, "Nyelv / Sprache / Language: ${L.lang.title}")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> startActivity(Intent(this, DashboardActivity::class.java))
@@ -477,11 +482,12 @@ class MainActivity : Activity() {
                     ) {
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
                     }
-                    showBanner(if (on) "Ibuprofen értesítés bekapcsolva" else "Ibuprofen értesítés kikapcsolva", canUndo = false)
+                    showBanner(if (on) L.t("Ibuprofen értesítés bekapcsolva", "Ibuprofen-Erinnerung an", "Ibuprofen reminder on") else L.t("Ibuprofen értesítés kikapcsolva", "Ibuprofen-Erinnerung aus", "Ibuprofen reminder off"), canUndo = false)
                 }
                 4 -> startActivity(Intent(this, SettingsActivity::class.java))
                 5 -> forceSync(null)
                 6 -> pickFeedAlert()
+                7 -> pickLanguage()
             }
             true
         }
@@ -492,10 +498,10 @@ class MainActivity : Activity() {
     private fun forceSync(button: View?) {
         val account = Feeding.requestSync(this)
         if (account == null) {
-            showBanner("Ez a naptár nem szinkronizál (helyi naptár?)", canUndo = false)
+            showBanner(L.t("Ez a naptár nem szinkronizál (helyi naptár?)", "Dieser Kalender synchronisiert nicht (lokal?)", "This calendar doesn't sync (local?)"), canUndo = false)
             return
         }
-        showBanner("Frissítés…", canUndo = false)
+        showBanner(L.t("Frissítés…", "Synchronisiere…", "Syncing…"), canUndo = false)
         val spin = button?.animate()?.rotationBy(360f * 30)?.setDuration(30_000)?.setInterpolator(null)
         val started = SystemClock.elapsedRealtime()
         var sawActive = false
@@ -511,8 +517,8 @@ class MainActivity : Activity() {
                     refresh()
                     haptic(done)
                     showBanner(
-                        if (done) "Naptár frissítve · ${hhmm(System.currentTimeMillis())}"
-                        else "A frissítés még tart – nincs net, vagy az Android késlelteti",
+                        if (done) L.t("Naptár frissítve", "Kalender aktualisiert", "Calendar synced") + " · ${hhmm(System.currentTimeMillis())}"
+                        else L.t("A frissítés még tart – nincs net, vagy az Android késlelteti", "Sync dauert noch – kein Netz oder Android verzögert", "Still syncing – no network, or Android is delaying it"),
                         canUndo = false,
                     )
                 } else {
@@ -555,11 +561,11 @@ class MainActivity : Activity() {
         val left = next - System.currentTimeMillis()
         if (left > 0) {
             val mins = (left + 59_999) / 60_000 // round up, so it never shows 0 p early
-            btnIbuprofen.text = "Ibuprofen · ${hhmm(next)}\nmég ${mins / 60} ó ${mins % 60} p"
+            btnIbuprofen.text = "Ibuprofen · ${hhmm(next)}\n${L.t("még", "noch", "in")} ${L.hm(mins)}"
             btnIbuprofen.background = rounded(PILL)
         } else {
             val late = -left / 60_000
-            btnIbuprofen.text = "Ibuprofen · ${hhmm(next)}\nesedékes (${late / 60} ó ${late % 60} p)"
+            btnIbuprofen.text = "Ibuprofen · ${hhmm(next)}\n${L.t("esedékes", "fällig", "due")} (${L.hm(late)})"
             btnIbuprofen.background = rounded(DUE)
         }
     }
@@ -578,14 +584,14 @@ class MainActivity : Activity() {
         when {
             logged != null -> {
                 lastUri = logged
-                showBanner(if (running != null) "Szopi mentve, ${running.side.label} indul" else "Szopi mentve", canUndo = true)
+                showBanner(if (running != null) L.t("Szopi mentve", "Stillen gespeichert", "Feed saved") + ", ${L.side(running.side)} " + L.t("indul", "startet", "starting") else L.t("Szopi mentve", "Stillen gespeichert", "Feed saved"), canUndo = true)
             }
             running != null -> {
-                showBanner("${running.side.label} elindítva · ${hhmm(running.start)}", canUndo = false, canShift = true)
+                showBanner("${L.side(running.side)} ${L.t("elindítva", "gestartet", "started")} · ${hhmm(running.start)}", canUndo = false, canShift = true)
                 shiftRunning = true
-                shiftTitle = running.side.label
+                shiftTitle = L.side(running.side)
             }
-            else -> showBanner("Leállítva", canUndo = false)
+            else -> showBanner(L.t("Leállítva", "Gestoppt", "Stopped"), canUndo = false)
         }
         FeedWidget.refreshAll(this)
         refresh()
@@ -598,35 +604,48 @@ class MainActivity : Activity() {
     private fun remember(uri: Uri?, title: String, extra: String = "") {
         if (uri == null) {
             haptic(false)
-            showBanner("Nem sikerült menteni – naptár beállítva?", canUndo = false)
+            showBanner(L.t("Nem sikerült menteni – naptár beállítva?", "Speichern fehlgeschlagen – Kalender gewählt?", "Couldn't save – calendar chosen?"), canUndo = false)
             return
         }
         haptic(true)
         lastUri = uri
-        showBanner("$title hozzáadva · ${hhmm(System.currentTimeMillis())}$extra", canUndo = true, canShift = true)
+        showBanner("${L.entry(title)} ${L.t("hozzáadva", "gespeichert", "added")} · ${hhmm(System.currentTimeMillis())}$extra", canUndo = true, canShift = true)
         shiftTarget = uri
         shiftTitle = title
         refresh()
     }
 
     private fun pickReminder() {
-        val options = arrayOf("4 óra", "6 óra", "8 óra")
+        val h = L.t("óra", "Std", "h")
+        val options = arrayOf("4 $h", "6 $h", "8 $h")
         val hours = intArrayOf(4, 6, 8)
         AlertDialog.Builder(this)
-            .setTitle("Ibuprofen időköz")
+            .setTitle(L.t("Ibuprofen időköz", "Ibuprofen-Abstand", "Ibuprofen interval"))
             .setItems(options) { _, which ->
                 Reminder.setHours(this, hours[which])
-                showBanner("Ibuprofen időköz: ${hours[which]} óra", canUndo = false)
+                showBanner(L.t("Ibuprofen időköz", "Ibuprofen-Abstand", "Ibuprofen interval") + ": ${hours[which]} " + L.t("óra", "Std", "h"), canUndo = false)
                 refresh()
             }
             .show()
     }
 
+    private fun pickLanguage() {
+        val langs = L.Lang.entries
+        AlertDialog.Builder(this)
+            .setTitle("Nyelv / Sprache / Language")
+            .setItems(langs.map { it.title }.toTypedArray()) { _, which ->
+                L.set(this, langs[which])
+                recreate()
+            }
+            .show()
+    }
+
     private fun pickFeedAlert() {
-        val options = arrayOf("Ki", "2 óra", "3 óra", "4 óra")
+        val h = L.t("óra", "Std", "h")
+        val options = arrayOf(L.t("Ki", "Aus", "Off"), "2 $h", "3 $h", "4 $h")
         val hours = intArrayOf(0, 2, 3, 4)
         AlertDialog.Builder(this)
-            .setTitle("Értesítés, ha ennyi ideje nem volt szopi")
+            .setTitle(L.t("Értesítés, ha ennyi ideje nem evett", "Erinnern, wenn so lange nichts gegessen", "Remind if not fed for"))
             .setItems(options) { _, which ->
                 FeedAlert.setHours(this, hours[which])
                 if (hours[which] > 0 && Build.VERSION.SDK_INT >= 33 &&
@@ -635,7 +654,7 @@ class MainActivity : Activity() {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
                 }
                 showBanner(
-                    if (hours[which] == 0) "Etetés emlékeztető kikapcsolva" else "Értesítés ${hours[which]} óra szünet után",
+                    if (hours[which] == 0) L.t("Etetés emlékeztető kikapcsolva", "Fütter-Erinnerung aus", "Feeding reminder off") else L.t("Értesítés", "Erinnerung nach", "Reminder after") + " ${hours[which]} " + L.t("óra szünet után", "Std Pause", "h break"),
                     canUndo = false,
                 )
             }
@@ -645,20 +664,20 @@ class MainActivity : Activity() {
     private fun askMomPee() {
         val ml = numberField("ml")
         AlertDialog.Builder(this)
-            .setTitle("Anya pisi")
+            .setTitle(L.t("Anya pisi", "Urin Mama", "Mother's urine"))
             .setView(padded(ml))
-            .setPositiveButton("Mentés") { _, _ ->
+            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
                 val v = ml.text.toString().trim()
                 if (v.isNotEmpty()) log("Anya pisi $v ml")
             }
-            .setNegativeButton("Mégse", null)
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
         ml.requestFocus()
     }
 
     private fun askMl(kind: String) {
         val amount = numberField("ml")
-        val leftover = numberField("maradt az alján (ml, opcionális)")
+        val leftover = numberField(L.t("maradt az alján (ml, opcionális)", "Rest in der Flasche (ml, optional)", "left in bottle (ml, optional)"))
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -666,50 +685,50 @@ class MainActivity : Activity() {
             addView(leftover)
         }
         AlertDialog.Builder(this)
-            .setTitle(kind)
+            .setTitle(L.entry(kind))
             .setView(box)
-            .setPositiveButton("Mentés") { _, _ ->
+            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
                 val ml = amount.text.toString().trim()
                 if (ml.isEmpty()) return@setPositiveButton
                 val rest = leftover.text.toString().trim()
                 val title = if (rest.isEmpty()) "$kind $ml ml" else "$kind $ml ml (maradt $rest ml)"
                 log(title)
             }
-            .setNegativeButton("Mégse", null)
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
         amount.requestFocus()
     }
 
     private fun askWeight() {
-        val grams = numberField("gramm")
+        val grams = numberField(L.t("gramm", "Gramm", "grams"))
         AlertDialog.Builder(this)
-            .setTitle("Súly")
+            .setTitle(L.t("Súly", "Gewicht", "Weight"))
             .setView(padded(grams))
-            .setPositiveButton("Mentés") { _, _ ->
+            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
                 val g = grams.text.toString().trim()
                 val grams = g.toIntOrNull()
                 if (grams != null) {
                     remember(Feeding.logNow(this, "Súly $grams g"), "Súly $grams g",
-                        " · ${Baby.percentileText(this, grams)} percentilis")
+                        " · ${Baby.percentileText(this, grams)} " + L.t("percentilis", "Perzentile", "percentile"))
                 }
             }
-            .setNegativeButton("Mégse", null)
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
     }
 
     private fun askNote() {
         val note = EditText(this).apply {
-            hint = "jegyzet"
+            hint = L.t("jegyzet", "Notiz", "note")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         AlertDialog.Builder(this)
-            .setTitle("Jegyzet")
+            .setTitle(L.t("Jegyzet", "Notiz", "Note"))
             .setView(padded(note))
-            .setPositiveButton("Mentés") { _, _ ->
+            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
                 val t = note.text.toString().trim()
                 if (t.isNotEmpty()) log(t)
             }
-            .setNegativeButton("Mégse", null)
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
     }
 

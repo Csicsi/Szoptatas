@@ -148,7 +148,7 @@ class WeightChartView(ctx: Context) : View(ctx) {
         val step = if (maxDay > 120) 28.0 else 7.0
         while (d <= maxDay) {
             val w = (d / 7).toInt()
-            c.drawText("${w}. hét", x(d) - context.dpf(10f), height - context.dpf(4f), label)
+            c.drawText(L.t("${w}. hét", "${w}. Wo", "wk $w"), x(d) - context.dpf(10f), height - context.dpf(4f), label)
             d += step
         }
         // WHO curves
@@ -215,7 +215,7 @@ class TimelineView(ctx: Context) : View(ctx) {
         strokeCap = Paint.Cap.ROUND
     }
     private val rect = RectF()
-    private val fmt = java.text.SimpleDateFormat("d. EEE", java.util.Locale("hu"))
+    private val fmt = java.text.SimpleDateFormat(L.t("d. EEE", "EE d.", "EEE d"), L.locale)
 
     fun set(days: List<TimelineDay>) {
         this.days = days
