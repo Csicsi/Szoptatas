@@ -261,10 +261,10 @@ class TimelineView(ctx: Context) : View(ctx) {
             rect.set(left, cy - context.dpf(3f), right, cy + context.dpf(3f))
             c.drawRoundRect(rect, context.dpf(3f), context.dpf(3f), track)
 
-            // long breaks (2.5 h+) as an orange line, to spot the longer naps
+            // long breaks (2 h+) as an orange line, to spot the longer naps
             val sorted = d.items.sortedBy { it.start }
             sorted.zipWithNext { a, b ->
-                if (b.start - a.end >= 150 * 60_000L) {
+                if (b.start - a.end >= DashboardActivity.LONG_GAP_MIN * 60_000L) {
                     c.drawLine(x(d.dayStart, a.end), cy, x(d.dayStart, b.start), cy, longGap)
                 }
             }

@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var btnIbuprofen: Button
     private lateinit var btnMomPee: Button
     private lateinit var feedCard: LinearLayout
+    private lateinit var alarmButton: TextView
     private lateinit var badge: TextView
     private lateinit var badgeDot: View
     private val pulse by lazy {
@@ -185,7 +186,21 @@ class MainActivity : Activity() {
             afterFeedChange(Feeding.start(this, Side.RIGHT))
         }
         val btnStop = bigButton("Stop", STOP, R.drawable.ic_stop) { afterFeedChange(Feeding.stop(this)) }
-        feedCard = card(L.t("Szoptatás", "Stillen", "Breastfeeding"), wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop))
+        alarmButton = TextView(this).apply {
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(c(R.color.text))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply { setColor(c(R.color.chip)); cornerRadius = dp(16).toFloat() }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_alarm, 0, 0, 0)
+            compoundDrawablePadding = dp(6)
+            compoundDrawableTintList = ColorStateList.valueOf(c(R.color.text))
+            setOnClickListener { setNextFeedAlarm() }
+        }
+        feedCard = card(
+            L.t("Szoptatás", "Stillen", "Breastfeeding"),
+            wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop), wrapTop(alarmButton),
+        )
         root.addView(feedCard)
 
         // nappies
@@ -412,6 +427,9 @@ class MainActivity : Activity() {
             }
             if (next == Side.LEFT) left = c(R.color.suggest) else if (next == Side.RIGHT) right = c(R.color.suggest)
         }
+        alarmButton.text = nextFeedTime()?.let {
+            L.t("Ébresztő", "Wecker", "Alarm") + " ${hhmm(it)} " + L.t("(utolsó etetés + 3 ó)", "(letzte Mahlzeit + 3 Std)", "(last feed + 3 h)")
+        } ?: L.t("Ébresztő 3 ó múlva", "Wecker in 3 Std", "Alarm in 3 h")
         styleButton(btnLeft, left, leftText)
         styleButton(btnRight, right, rightText)
 
@@ -546,6 +564,37 @@ class MainActivity : Activity() {
     private fun wrap(v: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(0, 0, 0, dp(6))
+        addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Next feed = start of the last feeding (breast or bottle) + 3 h; null if nothing logged. */
+    private fun nextFeedTime(): Long? = Feeding.lastMealStart(this)?.plus(NEXT_FEED_MS)
+
+    /** Sets a one-off alarm in the phone's own Clock app. */
+    private fun setNextFeedAlarm() {
+        var at = nextFeedTime() ?: (System.currentTimeMillis() + NEXT_FEED_MS)
+        if (at <= System.currentTimeMillis() + 60_000) at = System.currentTimeMillis() + NEXT_FEED_MS
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = at }
+        val intent = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(android.provider.AlarmClock.EXTRA_HOUR, cal.get(java.util.Calendar.HOUR_OF_DAY))
+            putExtra(android.provider.AlarmClock.EXTRA_MINUTES, cal.get(java.util.Calendar.MINUTE))
+            putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, L.t("Noel: etetés", "Noel: Füttern", "Noel: feed"))
+            putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+        }
+        try {
+            startActivity(intent)
+            haptic(true)
+            showBanner(L.t("Ébresztő beállítva", "Wecker gestellt", "Alarm set") + ": ${hhmm(at)}", canUndo = false)
+        } catch (e: Exception) {
+            haptic(false)
+            showBanner(L.t("Nem található óra alkalmazás", "Keine Uhr-App gefunden", "No clock app found"), canUndo = false)
+        }
+    }
+
+    /** Keeps a view at its natural width, with a little space above. */
+    private fun wrapTop(v: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(8), 0, 0)
         addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
@@ -855,5 +904,6 @@ class MainActivity : Activity() {
         val DONE = Color.parseColor("#2E7D32")
         val DUE = Color.parseColor("#C62828")
         const val MIN = 60_000L
+        const val NEXT_FEED_MS = 3 * 60 * 60_000L
     }
 }

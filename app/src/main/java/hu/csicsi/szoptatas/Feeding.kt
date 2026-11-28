@@ -33,7 +33,7 @@ enum class Side(val code: String, val label: String) {
 }
 
 data class Session(val side: Side, val start: Long, val eventId: Long)
-data class LastFeed(val side: Side?, val end: Long)
+data class LastFeed(val side: Side?, val end: Long, val start: Long = end)
 data class LastBottle(val label: String, val time: Long)
 data class Entry(val title: String, val start: Long, val end: Long)
 
@@ -288,7 +288,7 @@ object Feeding {
             .map { it to feedEnd(it) }
             .filter { it.second <= now + 60_000 }
             .maxByOrNull { it.second }
-            ?.let { (e, end) -> LastFeed(Side.fromTitle(e.title), end) }
+            ?.let { (e, end) -> LastFeed(Side.fromTitle(e.title), end, parsedRange(e)?.first ?: end) }
     }
 
     private val BOTTLE = Regex("""(?i)(tápszer|táp|anyatej|tej)\D{0,3}(\d+)\s*ml""")
@@ -312,6 +312,10 @@ object Feeding {
             .maxByOrNull { it.second }
             ?.let { (e, t) -> LastBottle(bottleLabel(e.title), t) }
     }
+
+    /** Start of the latest feeding (running feed, breastfeed or bottle): base for "next feed in 3 h". */
+    fun lastMealStart(ctx: Context): Long? = running(ctx)?.start
+        ?: listOfNotNull(lastFeed(ctx)?.start, lastBottle(ctx)?.time).maxOrNull()
 
     /** When the baby last ate: breastfeed end or bottle, whichever is later. */
     fun lastMealTime(ctx: Context): Long? =

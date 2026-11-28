@@ -100,7 +100,7 @@ class DashboardActivity : Activity() {
                 TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
             ),
             legend(TimelineView.FORMULA to L.t("tápszer (üveg)", "Säuglingsmilch (Flasche)", "formula (bottle)"), TimelineView.MILK to L.t("anyatej (üveg)", "Muttermilch (Flasche)", "breast milk (bottle)")),
-            legend(LONG_GAP to L.t("szünet 2,5 ó felett", "Pause über 2,5 Std", "break over 2.5 h")),
+            legend(LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h")),
         ))
 
         dayDetailCard()
@@ -202,7 +202,7 @@ class DashboardActivity : Activity() {
             val bottles = items.count { it.bottle != null }
             if (bottles > 0) add("$bottles " + L.t("üveg", "Flaschen", "bottles"))
             val longGaps = gapsMin.count { it >= LONG_GAP_MIN }
-            if (longGaps > 0) add("$longGaps " + L.t("hosszú szünet (2,5 ó+)", "lange Pausen (2,5 Std+)", "long breaks (2.5 h+)") + " · " + L.t("összesen", "gesamt", "total") + " ${hm(gapsMin.filter { it >= LONG_GAP_MIN }.sum())}")
+            if (longGaps > 0) add("$longGaps " + L.t("hosszú szünet (2 ó+)", "lange Pausen (2 Std+)", "long breaks (2 h+)") + " · " + L.t("összesen", "gesamt", "total") + " ${hm(gapsMin.filter { it >= LONG_GAP_MIN }.sum())}")
             if (gapsMin.isNotEmpty()) add(L.t("átlag szünet", "Pause im Schnitt", "average break") + " ${hm(gapsMin.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gapsMin.max())}")
         }.joinToString("\n")
 
@@ -263,7 +263,7 @@ class DashboardActivity : Activity() {
         }
     }
 
-    /** Breaks of 2.5 h+ are marked orange: a rough way to spot the longer naps. */
+    /** Breaks of 2 h+ are marked orange: a rough way to spot the longer naps. */
     private fun gapRow(minutes: Long): View {
         val long = minutes >= LONG_GAP_MIN
         val label = TextView(this).apply {
@@ -397,11 +397,11 @@ class DashboardActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private companion object {
+    companion object {
         const val DAY = 24L * 60 * 60 * 1000
         val ACCENT = Color.parseColor("#D6336C")
         val LONG_GAP = Color.parseColor("#E0892E")
-        const val LONG_GAP_MIN = 150L
+        const val LONG_GAP_MIN = 120L
         val PEE = Color.parseColor("#F2C14E")
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
