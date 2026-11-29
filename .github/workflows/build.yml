@@ -52,7 +52,7 @@ jobs:
           packageName: hu.csicsi.szoptatas
           releaseFiles: play/noel-phone.aab
           releaseName: "2.${{ github.run_number }}"
-          track: internal
+          tracks: internal
           status: completed
       - name: Upload watch bundle to Play Wear OS internal testing
         if: env.HAS_UPLOAD_KEY == 'true' && env.HAS_PLAY_SA == 'true'
@@ -62,7 +62,7 @@ jobs:
           packageName: hu.csicsi.szoptatas
           releaseFiles: play/noel-wear.aab
           releaseName: "2.${{ github.run_number }} (Wear OS)"
-          track: wear:internal
+          tracks: wear:internal
           status: completed
       - name: Publish as release
         env:
@@ -71,6 +71,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk szoptatas.apk
           cp wear/build/outputs/apk/debug/wear-debug.apk szoptatas-wear.apk
           gh release delete latest --yes --cleanup-tag || true
+          # re-run of the same run number: replace its release instead of failing
+          gh release delete "v2.${GITHUB_RUN_NUMBER}" --yes --cleanup-tag || true
           gh release create "v2.${GITHUB_RUN_NUMBER}" szoptatas.apk szoptatas-wear.apk \
             --title "Noel 2.${GITHUB_RUN_NUMBER}" --notes "${{ github.event.head_commit.message }}"
           # keep only the 5 newest releases
