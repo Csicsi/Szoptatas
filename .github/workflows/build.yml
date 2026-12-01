@@ -67,6 +67,8 @@ jobs:
       - name: Publish as release
         env:
           GH_TOKEN: ${{ github.token }}
+          # via env, not pasted into the script: quotes in a commit message broke the shell
+          NOTES: ${{ github.event.head_commit.message }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk szoptatas.apk
           cp wear/build/outputs/apk/debug/wear-debug.apk szoptatas-wear.apk
@@ -74,6 +76,6 @@ jobs:
           # re-run of the same run number: replace its release instead of failing
           gh release delete "v2.${GITHUB_RUN_NUMBER}" --yes --cleanup-tag || true
           gh release create "v2.${GITHUB_RUN_NUMBER}" szoptatas.apk szoptatas-wear.apk \
-            --title "Noel 2.${GITHUB_RUN_NUMBER}" --notes "${{ github.event.head_commit.message }}"
+            --title "Noel 2.${GITHUB_RUN_NUMBER}" --notes "$NOTES"
           # keep only the 5 newest releases
           gh release list --limit 100 --json tagName -q '.[5:][].tagName' | xargs -r -n1 gh release delete --yes --cleanup-tag
