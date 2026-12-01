@@ -33,7 +33,8 @@ class NoelActivity : Activity(), DataClient.OnDataChangedListener {
     private lateinit var btnRight: Button
     private lateinit var btnIbuprofen: Button
     private lateinit var btnVitamin: Button
-    private lateinit var btnMomPee: Button
+    private lateinit var btnCalcium: Button
+    private lateinit var btnMagnesium: Button
     private lateinit var summary: TextView
 
     private var state: WatchState? = null
@@ -91,9 +92,10 @@ class NoelActivity : Activity(), DataClient.OnDataChangedListener {
 
         root.addView(header("Anya"))
         btnIbuprofen = button("Ibuprofen", PILL) { ibuprofen() }.apply { maxLines = 2 }
-        btnMomPee = button("Pisi ml", MOM) { amount("Anya pisi", 100, 10) }.apply { maxLines = 2 }
+        btnCalcium = button("Kalcium", CALCIUM) { med("ca", "Kalcium 2 db") }.apply { maxLines = 2 }
+        btnMagnesium = button("Magnézium", MAGNESIUM) { med("mg", "Magnézium") }.apply { maxLines = 2 }
         root.addView(row(btnIbuprofen))
-        root.addView(row(btnMomPee))
+        root.addView(row(btnCalcium, btnMagnesium))
 
         root.addView(header("Egyéb"))
         btnVitamin = button("D-vitamin", VITAMIN) { vitamin() }
@@ -196,7 +198,10 @@ class NoelActivity : Activity(), DataClient.OnDataChangedListener {
         }
         btnVitamin.text = if (s.vitamin) "D-vitamin ma kész" else "D-vitamin"
         btnVitamin.background = rounded(if (s.vitamin) DONE else VITAMIN)
-        btnMomPee.text = if (s.momPeeCount == 0) "Anya pisi (ml)" else "Anya pisi (ml)\nma ${s.momPeeMl} ml"
+        btnCalcium.text = "Kalcium\n${s.calcium}/${s.calciumPerDay}"
+        btnCalcium.background = rounded(if (s.calcium >= s.calciumPerDay) DONE else CALCIUM)
+        btnMagnesium.text = "Magnézium\n${s.magnesium}/${s.magnesiumPerDay}"
+        btnMagnesium.background = rounded(if (s.magnesium >= s.magnesiumPerDay) DONE else MAGNESIUM)
 
         val parts = mutableListOf("Ma: ${s.feeds} szopi · ${s.feedMinutes} perc", "pisis ${s.wet} · kakis ${s.dirty}")
         if (s.formulaMl + s.milkMl > 0) parts += "táp ${s.formulaMl} ml · anyatej ${s.milkMl} ml"
@@ -234,6 +239,13 @@ class NoelActivity : Activity(), DataClient.OnDataChangedListener {
         val last = state?.ibuprofen ?: 0L
         val recent = last > 0 && System.currentTimeMillis() - last < 60 * 60_000L
         if (confirmOrArm("ibu", if (recent) "Már bevéve ${hhmm(last)}-kor" else null)) send("/log/text", "Ibuprofen")
+    }
+
+    /** Second tap needed when today's doses are already complete; the phone checks the 2 h gap only on its own screen. */
+    private fun med(key: String, title: String) {
+        val s = state
+        val done = s != null && (if (key == "ca") s.calcium >= s.calciumPerDay else s.magnesium >= s.magnesiumPerDay)
+        if (confirmOrArm(key, if (done) "Mára megvan" else null)) send("/log/text", title)
     }
 
     private fun vitamin() {
@@ -325,7 +337,8 @@ class NoelActivity : Activity(), DataClient.OnDataChangedListener {
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
         val PILL = Color.parseColor("#6B5CA5")
-        val MOM = Color.parseColor("#3E8C82")
+        val CALCIUM = Color.parseColor("#3E8C82")
+        val MAGNESIUM = Color.parseColor("#4F6FA8")
         val VITAMIN = Color.parseColor("#E0892E")
         val DONE = Color.parseColor("#2E7D32")
         val DUE = Color.parseColor("#C62828")

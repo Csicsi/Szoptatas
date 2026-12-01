@@ -147,13 +147,6 @@ class DashboardActivity : Activity() {
                 legend(FORMULA to L.t("tápszer", "Säuglingsmilch", "formula"), MILK to L.t("anyatej", "Muttermilch", "breast milk")),
             ))
         }
-
-        if (stats.any { it.momPeeMl > 0 }) {
-            content.addView(card(
-                L.t("Anya pisi (ml)", "Urin Mama (ml)", "Mother's urine (ml)"),
-                BarChartView(this).apply { set(labels, listOf(MOM to stats.map { it.momPeeMl.toFloat() })) },
-            ))
-        }
     }
 
     /** One day as a list: each feed with its minutes, and the break before the next one. */
@@ -406,6 +399,5 @@ class DashboardActivity : Activity() {
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
-        val MOM = Color.parseColor("#3E8C82")
     }
 }

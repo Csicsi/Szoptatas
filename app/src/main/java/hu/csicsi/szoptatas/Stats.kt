@@ -11,7 +11,6 @@ data class DayStats(
     val dirty: Int,
     val formulaMl: Int,
     val breastMilkMl: Int,
-    val momPeeMl: Int,
 )
 
 data class WeightPoint(val time: Long, val grams: Int)
@@ -28,7 +27,6 @@ data class TimelineDay(val dayStart: Long, val items: List<TimelineItem>)
 object Stats {
     val FORMULA = Regex("""(?i)(tápszer|táp)\D{0,3}(\d+)\s*ml""")
     val MILK = Regex("""(?i)(anyatej|tej)\D{0,3}(\d+)\s*ml""")
-    val MOM_PEE = Regex("""(?i)anya pisi\D{0,3}(\d+)\s*ml""")
     val WEIGHT = Regex("""(?i)^(súly\s*)?(\d{4,5})\s*(g|gr)\b""")
 
     private const val DAY = 24L * 60 * 60 * 1000
@@ -39,8 +37,7 @@ object Stats {
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    fun isFinishedFeed(e: Entry) = Feeding.isFeed(e.title) && !e.title.endsWith(Feeding.RUNNING_MARK) &&
-        !MOM_PEE.containsMatchIn(e.title)
+    fun isFinishedFeed(e: Entry) = Feeding.isFeed(e.title) && !e.title.endsWith(Feeding.RUNNING_MARK)
 
     fun day(entries: List<Entry>, dayStart: Long): DayStats {
         val d = entries.filter { it.start >= dayStart && it.start < dayStart + DAY }
@@ -53,7 +50,6 @@ object Stats {
             dirty = d.count { it.title.contains("kakis", ignoreCase = true) },
             formulaMl = d.sumOf { FORMULA.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
             breastMilkMl = d.sumOf { MILK.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
-            momPeeMl = d.sumOf { MOM_PEE.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0 },
         )
     }
 

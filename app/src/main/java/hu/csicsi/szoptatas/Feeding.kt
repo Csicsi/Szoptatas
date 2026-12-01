@@ -293,8 +293,7 @@ object Feeding {
 
     private val BOTTLE = Regex("""(?i)(tápszer|táp|anyatej|tej)\D{0,3}(\d+)\s*ml""")
 
-    fun isBottle(title: String) = !isFeed(title) && BOTTLE.containsMatchIn(title) &&
-        !title.contains("anya pisi", ignoreCase = true)
+    fun isBottle(title: String) = !isFeed(title) && BOTTLE.containsMatchIn(title)
 
     fun bottleLabel(title: String): String {
         val m = BOTTLE.find(title) ?: return "üveg"
@@ -313,9 +312,12 @@ object Feeding {
             ?.let { (e, t) -> LastBottle(bottleLabel(e.title), t) }
     }
 
-    /** Start of the latest feeding (running feed, breastfeed or bottle): base for "next feed in 3 h". */
-    fun lastMealStart(ctx: Context): Long? = running(ctx)?.start
-        ?: listOfNotNull(lastFeed(ctx)?.start, lastBottle(ctx)?.time).maxOrNull()
+    /**
+     * Base for "next feed in 3 h": end of the latest feeding (breastfeed end or bottle).
+     * While a feed is running its end is not known yet, so "now" is used.
+     */
+    fun lastMealEnd(ctx: Context): Long? =
+        if (running(ctx) != null) System.currentTimeMillis() else lastMealTime(ctx)
 
     /** When the baby last ate: breastfeed end or bottle, whichever is later. */
     fun lastMealTime(ctx: Context): Long? =

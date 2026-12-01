@@ -17,6 +17,8 @@ object FeedAlert {
     private const val KEY_HOURS = "feed_alert_hours"
     private const val KEY_NOTIFIED = "feed_alert_notified_for"
     private const val CHANNEL = "feed_alert"
+    private const val KEY_LONG_UNTIL = "long_break_until"
+    private const val KEY_LONG_SET_AT = "long_break_set_at"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)
 
@@ -28,6 +30,25 @@ object FeedAlert {
         schedule(ctx)
     }
 
+    /**
+     * The once-a-day 6 h break: while its alarm is set, this phone's "X óra óta nem evett"
+     * notification waits for it instead of firing after the usual interval.
+     */
+    fun setLongBreak(ctx: Context, until: Long) {
+        prefs(ctx).edit().putLong(KEY_LONG_UNTIL, until).putLong(KEY_LONG_SET_AT, System.currentTimeMillis()).apply()
+        schedule(ctx)
+    }
+
+    /** When the last 6 h alarm was set on this phone, 0 if never. */
+    fun longBreakSetAt(ctx: Context) = prefs(ctx).getLong(KEY_LONG_SET_AT, 0L)
+
+    /** Due time: last feed + interval, or the 6 h alarm if it belongs to this break. */
+    private fun dueTime(ctx: Context, lastTime: Long, h: Int): Long {
+        val until = prefs(ctx).getLong(KEY_LONG_UNTIL, 0L)
+        val base = lastTime + h * 3_600_000L
+        return if (until > lastTime) maxOf(base, until) else base
+    }
+
     /** (Re)plan the alarm for "last feed end + interval". Cheap; call after any change. */
     fun schedule(ctx: Context) {
         val h = hours(ctx)
@@ -37,7 +58,7 @@ object FeedAlert {
             return
         }
         val lastTime = Feeding.lastMealTime(ctx) ?: return
-        val at = lastTime + h * 3_600_000L
+        val at = dueTime(ctx, lastTime, h)
         if (at <= System.currentTimeMillis()) {
             check(ctx)
             return
@@ -50,7 +71,7 @@ object FeedAlert {
         val h = hours(ctx)
         if (h <= 0 || Feeding.running(ctx) != null) return
         val lastTime = Feeding.lastMealTime(ctx) ?: return
-        val due = lastTime + h * 3_600_000L
+        val due = dueTime(ctx, lastTime, h)
         val now = System.currentTimeMillis()
         if (now < due) {
             schedule(ctx)

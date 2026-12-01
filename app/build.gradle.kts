@@ -55,4 +55,6 @@ android {
 
 dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    // Google Play in-app updates ("Új verzió érhető el" popup)
+    implementation("com.google.android.play:app-update:2.1.0")
 }

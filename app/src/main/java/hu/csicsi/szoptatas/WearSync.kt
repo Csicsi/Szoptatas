@@ -29,8 +29,10 @@ object WearSync {
             dataMap.putInt("dirty", sum.dirty)
             dataMap.putInt("formulaMl", sum.formulaMl)
             dataMap.putInt("milkMl", sum.breastMilkMl)
-            dataMap.putInt("momPeeMl", sum.momPeeMl)
-            dataMap.putInt("momPeeCount", sum.momPeeCount)
+            dataMap.putInt("calcium", sum.calciumToday)
+            dataMap.putInt("magnesium", sum.magnesiumToday)
+            dataMap.putInt("calciumPerDay", Meds.CALCIUM.perDay(ctx))
+            dataMap.putInt("magnesiumPerDay", Meds.MAGNESIUM.perDay(ctx))
             dataMap.putBoolean("vitamin", sum.vitaminToday)
             dataMap.putLong("ibuprofen", sum.lastIbuprofen ?: 0L)
             dataMap.putInt("ibuprofenHours", Reminder.hours(ctx))
@@ -46,7 +48,7 @@ object WearSync {
 }
 
 /** Entries the watch app may log as free text ("/log/text"); anything else is ignored. */
-private val WATCH_TITLES = Regex("""^((Tápszer|Anyatej|Anya pisi) \d{1,4} ml|Ibuprofen|D-vitamin \(Noel\))$""")
+private val WATCH_TITLES = Regex("""^((Tápszer|Anyatej) \d{1,4} ml|Ibuprofen|D-vitamin \(Noel\)|Kalcium 2 db|Magnézium)$""")
 
 /** Receives requests from the watch tile and watch app and writes the calendar. */
 class WearListener : WearableListenerService() {
@@ -67,7 +69,11 @@ class WearListener : WearableListenerService() {
             "/log/text" -> {
                 val title = String(event.data, Charsets.UTF_8).trim()
                 if (!WATCH_TITLES.matches(title)) return
+                val med = Meds.ALL.firstOrNull { it.matches(title) }
+                val close = med?.let { Meds.tooClose(this, it) } // checked before logging
                 message = QuickLog.message(title, QuickLog.log(this, title))
+                if (med != null) Meds.taken(this, med)
+                if (close != null) message += " · ${close.first.title.substringBefore(" ")} ${(System.currentTimeMillis() - close.second) / 60_000} perce!"
             }
             "/log/pee", "/log/poo", "/log/both" -> {
                 val title = when (event.path) {
@@ -81,6 +87,7 @@ class WearListener : WearableListenerService() {
         }
         FeedAlert.schedule(this)
         Reminder.schedule(this)
+        Meds.schedule(this)
         FeedWidget.refreshAll(this)
         WearSync.publish(this, message)
     }

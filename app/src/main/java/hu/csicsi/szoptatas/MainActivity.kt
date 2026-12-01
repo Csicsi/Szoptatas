@@ -47,9 +47,11 @@ class MainActivity : Activity() {
     private val hideBanner = Runnable { banner.animate().alpha(0f).withEndAction { banner.visibility = View.GONE } }
     private lateinit var btnVitamin: Button
     private lateinit var btnIbuprofen: Button
-    private lateinit var btnMomPee: Button
+    private lateinit var btnCalcium: Button
+    private lateinit var btnMagnesium: Button
     private lateinit var feedCard: LinearLayout
     private lateinit var alarmButton: TextView
+    private lateinit var alarmButton6: TextView
     private lateinit var badge: TextView
     private lateinit var badgeDot: View
     private val pulse by lazy {
@@ -69,6 +71,7 @@ class MainActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             updateIbuprofen()
+            updateMeds()
             handler.postDelayed(this, 30_000)
         }
     }
@@ -104,6 +107,7 @@ class MainActivity : Activity() {
         refresh()
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 30_000)
+        Updates.check(this, manual = false) { showBanner(it, canUndo = false) }
     }
 
     override fun onPause() {
@@ -186,20 +190,11 @@ class MainActivity : Activity() {
             afterFeedChange(Feeding.start(this, Side.RIGHT))
         }
         val btnStop = bigButton("Stop", STOP, R.drawable.ic_stop) { afterFeedChange(Feeding.stop(this)) }
-        alarmButton = TextView(this).apply {
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(c(R.color.text))
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = GradientDrawable().apply { setColor(c(R.color.chip)); cornerRadius = dp(16).toFloat() }
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_alarm, 0, 0, 0)
-            compoundDrawablePadding = dp(6)
-            compoundDrawableTintList = ColorStateList.valueOf(c(R.color.text))
-            setOnClickListener { setNextFeedAlarm() }
-        }
+        alarmButton = alarmChip { setNextFeedAlarm(NEXT_FEED_MS) }
+        alarmButton6 = alarmChip { askLongBreak() }
         feedCard = card(
             L.t("Szoptatás", "Stillen", "Breastfeeding"),
-            wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop), wrapTop(alarmButton),
+            wrap(badgeRow), status, timer, row(btnLeft, btnRight, btnStop), wrapTop(alarmButton, alarmButton6),
         )
         root.addView(feedCard)
 
@@ -231,8 +226,9 @@ class MainActivity : Activity() {
                 Reminder.schedule(this)
             }
         }.apply { maxLines = 2 }
-        btnMomPee = bigButton(L.t("Pisi (ml)", "Urin (ml)", "Urine (ml)"), MOM, R.drawable.ic_cup) { guarded("Anya pisi", 2 * MIN) { askMomPee() } }.apply { maxLines = 2 }
-        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnIbuprofen, btnMomPee)))
+        btnCalcium = bigButton(Meds.CALCIUM.label(), CALCIUM, R.drawable.ic_pill) { takeMed(Meds.CALCIUM) }.apply { maxLines = 2 }
+        btnMagnesium = bigButton(Meds.MAGNESIUM.label(), MAGNESIUM, R.drawable.ic_pill) { takeMed(Meds.MAGNESIUM) }.apply { maxLines = 2 }
+        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnIbuprofen, btnCalcium, btnMagnesium)))
 
         btnVitamin = bigButton(L.t("D-vitamin", "Vitamin D", "Vitamin D"), VITAMIN, R.drawable.ic_sun) {
             guarded("vitamin", sinceMidnight = true, contains = true) { log("D-vitamin (Noel)") }
@@ -427,9 +423,8 @@ class MainActivity : Activity() {
             }
             if (next == Side.LEFT) left = c(R.color.suggest) else if (next == Side.RIGHT) right = c(R.color.suggest)
         }
-        alarmButton.text = nextFeedTime()?.let {
-            L.t("Ébresztő", "Wecker", "Alarm") + " ${hhmm(it)} " + L.t("(utolsó etetés + 3 ó)", "(letzte Mahlzeit + 3 Std)", "(last feed + 3 h)")
-        } ?: L.t("Ébresztő 3 ó múlva", "Wecker in 3 Std", "Alarm in 3 h")
+        alarmButton.text = "3 ${L.t("ó", "Std", "h")} · ${hhmm(alarmTime(NEXT_FEED_MS))}"
+        alarmButton6.text = "6 ${L.t("ó", "Std", "h")} · ${hhmm(alarmTime(LONG_BREAK_MS))}"
         styleButton(btnLeft, left, leftText)
         styleButton(btnRight, right, rightText)
 
@@ -448,12 +443,15 @@ class MainActivity : Activity() {
         lastIbuprofen = sum.lastIbuprofen
         updateIbuprofen()
 
-        btnMomPee.text = if (sum.momPeeCount == 0) L.t("Pisi (ml)", "Urin (ml)", "Urine (ml)") else "${L.t("Pisi · ma", "Urin · heute", "Urine · today")} ${sum.momPeeMl} ml\n${sum.momPeeCount} ${L.t("alkalom", "mal", "times")}"
+        calciumToday = sum.calciumToday
+        magnesiumToday = sum.magnesiumToday
+        updateMeds()
 
 
         WearSync.publish(this)
         FeedAlert.schedule(this)
         Reminder.schedule(this)
+        Meds.schedule(this)
     }
 
     /** Running: rose badge with pulsing dot, rose timer, outlined card. Pause: grey badge, muted timer. */
@@ -485,9 +483,16 @@ class MainActivity : Activity() {
         }
         val fa = FeedAlert.hours(this)
         menu.menu.add(0, 6, 3, L.t("Etetés emlékeztető", "Fütter-Erinnerung", "Feeding reminder") + ": " + (if (fa == 0) L.t("ki", "aus", "off") else "$fa " + L.t("óra után", "Std", "h")))
+        menu.menu.add(0, 8, 3, L.t("Kalcium, magnézium értesítés", "Calcium/Magnesium-Erinnerung", "Calcium/magnesium reminder")).apply {
+            isCheckable = true
+            isChecked = Meds.notifyOn(this@MainActivity)
+        }
+        menu.menu.add(0, 9, 3, "${Meds.CALCIUM.label()}: ${Meds.CALCIUM.timesText(this)}")
+        menu.menu.add(0, 10, 3, "${Meds.MAGNESIUM.label()}: ${Meds.MAGNESIUM.timesText(this)}")
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
         menu.menu.add(0, 5, 4, L.t("Naptár frissítése most", "Kalender jetzt synchronisieren", "Sync calendar now"))
         menu.menu.add(0, 7, 5, "Nyelv / Sprache / Language: ${L.lang.title}")
+        menu.menu.add(0, 11, 6, L.t("Frissítés keresése", "Nach Updates suchen", "Check for updates") + " (${Updates.versionName(this)})")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> startActivity(Intent(this, DashboardActivity::class.java))
@@ -506,6 +511,19 @@ class MainActivity : Activity() {
                 5 -> forceSync(null)
                 6 -> pickFeedAlert()
                 7 -> pickLanguage()
+                8 -> {
+                    val on = !Meds.notifyOn(this)
+                    Meds.setNotify(this, on)
+                    if (on) askNotificationPermission()
+                    showBanner(
+                        if (on) L.t("Kalcium, magnézium értesítés bekapcsolva", "Calcium/Magnesium-Erinnerung an", "Calcium/magnesium reminder on")
+                        else L.t("Kalcium, magnézium értesítés kikapcsolva", "Calcium/Magnesium-Erinnerung aus", "Calcium/magnesium reminder off"),
+                        canUndo = false,
+                    )
+                }
+                9 -> editMedTimes(Meds.CALCIUM)
+                10 -> editMedTimes(Meds.MAGNESIUM)
+                11 -> Updates.check(this, manual = true) { showBanner(it, canUndo = false) }
             }
             true
         }
@@ -567,13 +585,50 @@ class MainActivity : Activity() {
         addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Next feed = start of the last feeding (breast or bottle) + 3 h; null if nothing logged. */
-    private fun nextFeedTime(): Long? = Feeding.lastMealStart(this)?.plus(NEXT_FEED_MS)
+    /**
+     * Alarm time = end of the last feeding (breast or bottle) + [gap]. While a feed runs,
+     * or when that time has already passed, it counts from now.
+     */
+    private fun alarmTime(gap: Long): Long {
+        val now = System.currentTimeMillis()
+        val at = (Feeding.lastMealEnd(this) ?: now) + gap
+        return if (at <= now + 60_000) now + gap else at
+    }
+
+    private fun alarmChip(onClick: () -> Unit) = TextView(this).apply {
+        textSize = 15f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(c(R.color.text))
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        background = GradientDrawable().apply { setColor(c(R.color.chip)); cornerRadius = dp(16).toFloat() }
+        setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_alarm, 0, 0, 0)
+        compoundDrawablePadding = dp(6)
+        compoundDrawableTintList = ColorStateList.valueOf(c(R.color.text))
+        setOnClickListener { onClick() }
+    }
+
+    /** The 6 h break is fine once a day (Stillberaterin): ask if one was already set in the last 20 h. */
+    private fun askLongBreak() {
+        val setAt = FeedAlert.longBreakSetAt(this)
+        if (System.currentTimeMillis() - setAt > 20 * 60 * MIN) {
+            setNextFeedAlarm(LONG_BREAK_MS)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(L.t("6 órás szünet", "6-Stunden-Pause", "6-hour break"))
+            .setMessage(L.t(
+                "Naponta egyszer rendben. Ezen a telefonon már beállítva ${hhmm(setAt)}-kor. Mégis?",
+                "Einmal am Tag ist ok. Auf diesem Handy schon um ${hhmm(setAt)} gestellt. Trotzdem?",
+                "Fine once a day. Already set on this phone at ${hhmm(setAt)}. Set anyway?",
+            ))
+            .setPositiveButton(L.t("Igen", "Ja", "Yes")) { _, _ -> setNextFeedAlarm(LONG_BREAK_MS) }
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
+            .show()
+    }
 
     /** Sets a one-off alarm in the phone's own Clock app. */
-    private fun setNextFeedAlarm() {
-        var at = nextFeedTime() ?: (System.currentTimeMillis() + NEXT_FEED_MS)
-        if (at <= System.currentTimeMillis() + 60_000) at = System.currentTimeMillis() + NEXT_FEED_MS
+    private fun setNextFeedAlarm(gap: Long) {
+        val at = alarmTime(gap)
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = at }
         val intent = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
             putExtra(android.provider.AlarmClock.EXTRA_HOUR, cal.get(java.util.Calendar.HOUR_OF_DAY))
@@ -583,6 +638,7 @@ class MainActivity : Activity() {
         }
         try {
             startActivity(intent)
+            if (gap == LONG_BREAK_MS) FeedAlert.setLongBreak(this, at)
             haptic(true)
             showBanner(L.t("Ébresztő beállítva", "Wecker gestellt", "Alarm set") + ": ${hhmm(at)}", canUndo = false)
         } catch (e: Exception) {
@@ -591,11 +647,100 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Keeps a view at its natural width, with a little space above. */
-    private fun wrapTop(v: View) = LinearLayout(this).apply {
+    /** Keeps views at their natural width side by side, with a little space above. */
+    private fun wrapTop(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(0, dp(8), 0, 0)
-        addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        views.forEach {
+            addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            })
+        }
+    }
+
+    private var calciumToday = 0
+    private var magnesiumToday = 0
+
+    /** "Kalcium 1/3 · 14:00", red when a slot passed without a dose, green when done for today. */
+    private fun updateMeds() {
+        listOf(
+            Triple(btnCalcium, Meds.CALCIUM, calciumToday),
+            Triple(btnMagnesium, Meds.MAGNESIUM, magnesiumToday),
+        ).forEach { (b, m, taken) ->
+            val s = m.status(this, taken)
+            val second = when {
+                s.taken >= s.perDay -> L.t("ma kész", "heute erledigt", "done today")
+                s.overdue -> L.t("esedékes", "fällig", "due") + " ${hhmm(s.next!!)}"
+                s.next != null -> hhmm(s.next)
+                else -> ""
+            }
+            b.text = "${m.label()} ${s.taken}/${s.perDay}\n$second"
+            b.background = rounded(when {
+                s.taken >= s.perDay -> DONE
+                s.overdue -> DUE
+                m === Meds.CALCIUM -> CALCIUM
+                else -> MAGNESIUM
+            })
+        }
+    }
+
+    /** Logs a dose; asks first if it is a likely duplicate or too close to the other pill. */
+    private fun takeMed(m: Med) {
+        guarded(m.title.substringBefore(" "), 60 * MIN) {
+            val close = Meds.tooClose(this, m)
+            if (close == null) {
+                log(m.title)
+                Meds.taken(this, m)
+                return@guarded
+            }
+            val (o, t) = close
+            AlertDialog.Builder(this)
+                .setTitle(L.t("Ne együtt", "Nicht zusammen", "Not together"))
+                .setMessage(L.t(
+                    "${o.label()} ${hhmm(t)}-kor volt. Ha lehet, legyen köztük legalább 2 óra. Mégis most?",
+                    "${o.label()} um ${hhmm(t)}. Wenn möglich mindestens 2 Std Abstand. Trotzdem jetzt?",
+                    "${o.label()} at ${hhmm(t)}. If possible keep at least 2 h apart. Log anyway?",
+                ))
+                .setPositiveButton(L.t("Igen, most", "Ja, jetzt", "Yes, now")) { _, _ ->
+                    log(m.title)
+                    Meds.taken(this, m)
+                }
+                .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
+                .show()
+        }
+    }
+
+    private fun editMedTimes(m: Med) {
+        val field = EditText(this).apply {
+            setText(m.timesText(this@MainActivity))
+            hint = "08:00, 14:00, 20:00"
+            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_NORMAL
+        }
+        AlertDialog.Builder(this)
+            .setTitle(m.label() + " – " + L.t("időpontok", "Uhrzeiten", "times"))
+            .setMessage(L.t("Vesszővel elválasztva. Ennyi adag van naponta.", "Mit Komma getrennt. So viele Dosen pro Tag.", "Comma separated. One dose per time."))
+            .setView(padded(field))
+            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
+                val times = Meds.parseTimes(field.text.toString())
+                if (times == null) {
+                    haptic(false)
+                    showBanner(L.t("Érvénytelen időpont", "Ungültige Uhrzeit", "Invalid time"), canUndo = false)
+                } else {
+                    m.setTimes(this, times)
+                    showBanner("${m.label()}: ${m.timesText(this)}", canUndo = false)
+                    refresh()
+                }
+            }
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
+            .show()
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4)
+        }
     }
 
     /** Countdown to the next dose, based on the interval you set. */
@@ -708,20 +853,6 @@ class MainActivity : Activity() {
                 )
             }
             .show()
-    }
-
-    private fun askMomPee() {
-        val ml = numberField("ml")
-        AlertDialog.Builder(this)
-            .setTitle(L.t("Anya pisi", "Urin Mama", "Mother's urine"))
-            .setView(padded(ml))
-            .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
-                val v = ml.text.toString().trim()
-                if (v.isNotEmpty()) log("Anya pisi $v ml")
-            }
-            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
-            .show()
-        ml.requestFocus()
     }
 
     private fun askMl(kind: String) {
@@ -898,12 +1029,14 @@ class MainActivity : Activity() {
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
         val PILL = Color.parseColor("#6B5CA5")
-        val MOM = Color.parseColor("#3E8C82")
+        val CALCIUM = Color.parseColor("#3E8C82")
+        val MAGNESIUM = Color.parseColor("#4F6FA8")
         val VITAMIN = Color.parseColor("#E0892E")
         val GREY = Color.parseColor("#66707D")
         val DONE = Color.parseColor("#2E7D32")
         val DUE = Color.parseColor("#C62828")
         const val MIN = 60_000L
         const val NEXT_FEED_MS = 3 * 60 * 60_000L
+        const val LONG_BREAK_MS = 6 * 60 * 60_000L
     }
 }
