@@ -191,6 +191,20 @@ object Meds {
         notify(ctx, m, s.taken + 1, s.perDay, Mode.SILENT)
     }
 
+    const val TEST_ID = 9
+    const val ACTION_TEST = "hu.csicsi.szoptatas.MED_TEST"
+
+    /** Try the chosen mode: a test reminder in 10 s (lock the phone meanwhile). Logs nothing. */
+    fun scheduleTest(ctx: Context) {
+        val pi = PendingIntent.getBroadcast(
+            ctx, 99, Intent(ctx, MedsReceiver::class.java).setAction(ACTION_TEST),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        setAlarm(ctx, System.currentTimeMillis() + 10_000, pi)
+    }
+
+    fun cancelTest(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).cancel(TEST_ID)
+
     /** Doses that are due now and not logged yet (for the alarm screen). */
     fun dueNow(ctx: Context): List<Med> = ALL.filter { it.status(ctx).overdue }
 
@@ -213,7 +227,7 @@ object Meds {
         }
         val now = System.currentTimeMillis()
         val next = ALL.flatMap { m -> m.times(ctx).flatMap { listOf(todayAt(now, it), todayAt(now + 24 * HOUR, it)) } }
-            .filter { it > now + 30_000 }
+            .filter { it > now + 1_000 }
             .minOrNull() ?: return
         setAlarm(ctx, next, pending(ctx))
     }
@@ -230,7 +244,9 @@ object Meds {
             if (now - dueAt > NOTIFY_WINDOW_MS) continue
             if (m.countToday(ctx) > due) continue
             val key = "med_notified_${m.code}"
-            val tag = "$day/$due"
+            // keyed by the slot's time, not its index: moving a time (e.g. 20:00 -> 20:56)
+            // must ring again even if the old slot was already notified today
+            val tag = "$day/${slots[due]}"
             if (prefs(ctx).getString(key, "") == tag) continue
             prefs(ctx).edit().putString(key, tag).apply()
             notify(ctx, m, due + 1, slots.size, mode(ctx))
@@ -261,8 +277,11 @@ object Meds {
         })
     }
 
-    private fun notify(ctx: Context, m: Med, n: Int, perDay: Int, mode: Mode) {
+    fun notifyTest(ctx: Context) = notify(ctx, VITAMIN_D, 1, 1, mode(ctx).let { if (it == Mode.OFF) Mode.NOTIFY else it }, test = true)
+
+    private fun notify(ctx: Context, m: Med, n: Int, perDay: Int, mode: Mode, test: Boolean = false) {
         if (mode == Mode.OFF) return
+        val id = if (test) TEST_ID else m.notificationId
         val nm = ctx.getSystemService(NotificationManager::class.java)
         channels(nm)
         val channel = when (mode) {
@@ -289,28 +308,32 @@ object Meds {
             Intent(ctx, MedsReceiver::class.java).setAction(ACTION_SNOOZE).putExtra("med", m.code),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val shown = if (test) L.t("Próba – nem kell bevenni semmit", "Test – nichts einzunehmen", "Test – nothing to take") else text
         val b = Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(L.entry(m.title))
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentTitle(if (test) L.t("Próba emlékeztető", "Test-Erinnerung", "Test reminder") else L.entry(m.title))
+            .setContentText(shown)
+            .setStyle(Notification.BigTextStyle().bigText(shown))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("Bevettem", "Genommen", "Taken"), done).build())
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("10 perc múlva", "In 10 Min", "In 10 min"), later).build())
             .setAutoCancel(true)
+        if (!test) {
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("Bevettem", "Genommen", "Taken"), done).build())
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("10 perc múlva", "In 10 Min", "In 10 min"), later).build())
+        }
         if (mode == Mode.FULLSCREEN) {
             val mute = PendingIntent.getBroadcast(
-                ctx, 90 + m.notificationId,
-                Intent(ctx, MedsReceiver::class.java).setAction(ACTION_MUTE).putExtra("med", m.code),
+                ctx, 90 + id,
+                Intent(ctx, MedsReceiver::class.java).setAction(ACTION_MUTE).putExtra("med", m.code).putExtra("test", test),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("Némít", "Stumm", "Mute"), mute).build())
         }
         if (fullScreen) {
             val screen = PendingIntent.getActivity(
-                ctx, 80 + m.notificationId,
+                ctx, 80 + id,
                 Intent(ctx, MedAlarmActivity::class.java)
                     .putExtra("med", m.code)
+                    .putExtra("test", test)
                     .putExtra("ring", mode == Mode.FULLSCREEN)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -323,7 +346,7 @@ object Meds {
         // ring until someone reacts (Bevettem / 10 perc / Némít)
         if (mode == Mode.FULLSCREEN) n2.flags = n2.flags or Notification.FLAG_INSISTENT
         try {
-            nm.notify(m.notificationId, n2)
+            nm.notify(id, n2)
         } catch (e: SecurityException) {
             // notification permission denied
         }
@@ -361,7 +384,15 @@ class MedsReceiver : BroadcastReceiver() {
                 Meds.of(intent.getStringExtra("med"))?.let { Meds.snooze(ctx, it) }
                 return
             }
+            Meds.ACTION_TEST -> {
+                Meds.notifyTest(ctx)
+                return
+            }
             Meds.ACTION_MUTE -> {
+                if (intent.getBooleanExtra("test", false)) {
+                    Meds.cancelTest(ctx)
+                    return
+                }
                 Meds.of(intent.getStringExtra("med"))?.let { Meds.mute(ctx, it) }
                 return
             }

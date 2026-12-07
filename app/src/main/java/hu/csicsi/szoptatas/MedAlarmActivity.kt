@@ -55,7 +55,10 @@ class MedAlarmActivity : Activity() {
     }
 
     /** Everything due now; falls back to the pill from the notification if the calendar lags. */
+    private val test get() = intent.getBooleanExtra("test", false)
+
     private fun due(): List<Med> {
+        if (test) return emptyList()
         val list = Meds.dueNow(this).toMutableList()
         Meds.of(intent.getStringExtra("med"))?.let { if (it !in list) list.add(it) }
         return list.filter { it.code !in takenHere }
@@ -77,7 +80,7 @@ class MedAlarmActivity : Activity() {
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         })
         root.addView(TextView(this).apply {
-            text = meds.joinToString("\n") { it.label() }
+            text = if (test) L.t("Próba emlékeztető", "Test-Erinnerung", "Test reminder") else meds.joinToString("\n") { it.label() }
             textSize = 30f
             setTextColor(Color.parseColor("#F7D3E0"))
             gravity = Gravity.CENTER
@@ -89,6 +92,14 @@ class MedAlarmActivity : Activity() {
                 takenHere.add(m.code)
                 if (due().isEmpty()) finish() else build()
             })
+        }
+        if (test) {
+            root.addView(button(L.t("Bezár", "Schließen", "Close"), Color.parseColor("#49454F")) {
+                Meds.cancelTest(this)
+                finish()
+            })
+            setContentView(root.apply { padForSystemBars() })
+            return
         }
         root.addView(button(L.t("10 perc múlva", "In 10 Min", "In 10 min"), Color.parseColor("#5E35B1")) {
             meds.forEach { Meds.snooze(this, it) }

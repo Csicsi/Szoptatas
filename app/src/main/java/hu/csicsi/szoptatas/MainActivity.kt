@@ -490,6 +490,7 @@ class MainActivity : Activity() {
         menu.menu.add(0, 9, 3, "${Meds.CALCIUM.label()}: ${Meds.CALCIUM.timesText(this)}")
         menu.menu.add(0, 10, 3, "${Meds.MAGNESIUM.label()}: ${Meds.MAGNESIUM.timesText(this)}")
         menu.menu.add(0, 12, 3, "${Meds.VITAMIN_D.label()}: ${Meds.VITAMIN_D.timesText(this)}")
+        menu.menu.add(0, 13, 3, L.t("Emlékeztető kipróbálása (10 mp)", "Erinnerung testen (10 s)", "Test reminder (10 s)"))
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
         menu.menu.add(0, 5, 4, L.t("Naptár frissítése most", "Kalender jetzt synchronisieren", "Sync calendar now"))
         menu.menu.add(0, 7, 5, "Nyelv / Sprache / Language: ${L.lang.title}")
@@ -516,6 +517,11 @@ class MainActivity : Activity() {
                 9 -> editMedTimes(Meds.CALCIUM)
                 10 -> editMedTimes(Meds.MAGNESIUM)
                 12 -> editMedTimes(Meds.VITAMIN_D)
+                13 -> {
+                    askNotificationPermission()
+                    Meds.scheduleTest(this)
+                    showBanner(L.t("10 mp múlva jön – zárd le a telefont", "Kommt in 10 s – Handy sperren", "Coming in 10 s – lock the phone"), canUndo = false)
+                }
                 11 -> Updates.check(this, manual = true) { showBanner(it, canUndo = false) }
             }
             true
