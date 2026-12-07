@@ -8,6 +8,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
 import java.util.Calendar
 
 /** One of mother's daily pills, taken at fixed times of day (editable in the menu). */
@@ -25,6 +28,7 @@ class Med(
 
     fun label() = when (code) {
         "ca" -> L.t("Kalcium", "Calcium", "Calcium")
+        "d" -> L.t("D-vitamin", "Vitamin D", "Vitamin D")
         else -> L.t("Magnézium", "Magnesium", "Magnesium")
     }
 
@@ -62,7 +66,8 @@ class Med(
 }
 
 /**
- * Calcium (2 pills, 3× a day) and magnesium (2× a day), not at the same time.
+ * Calcium (2 pills, 3× a day) and magnesium (2× a day), not at the same time,
+ * plus Noel's daily vitamin D (only reminded, no gap rule).
  * The default times keep 3 hours between the two; logging one within [MIN_GAP_MS]
  * of the other asks first. Doses are read from the shared calendar, so a dose
  * logged on either phone (or the watch) counts.
@@ -71,25 +76,54 @@ object Meds {
     const val HOUR = 60L * 60 * 1000
     const val MIN_GAP_MS = 2 * HOUR
     private const val KEY_NOTIFY = "meds_notify"
+    private const val KEY_MODE = "meds_mode"
     private const val CHANNEL = "meds"
+    private const val CHANNEL_SILENT = "meds_silent"
+    private const val CHANNEL_ALARM = "meds_alarm"
+    const val SNOOZE_MS = 10 * 60_000L
     /** A slot older than this is not notified any more (e.g. phone was off). */
     private const val NOTIFY_WINDOW_MS = 3 * HOUR
 
     val CALCIUM = Med("ca", "Kalcium 2 db", "kalcium", "08:00,14:00,20:00", 3)
     val MAGNESIUM = Med("mg", "Magnézium", "magnézium", "11:00,17:00", 4)
-    val ALL = listOf(CALCIUM, MAGNESIUM)
+    val VITAMIN_D = Med("d", "D-vitamin (Noel)", "d-vitamin", "10:00", 5)
+    val ALL = listOf(CALCIUM, MAGNESIUM, VITAMIN_D)
 
     fun of(code: String?) = ALL.firstOrNull { it.code == code }
 
-    fun other(m: Med) = if (m === CALCIUM) MAGNESIUM else CALCIUM
+    /** The pill that must not be taken together with [m]; null for vitamin D. */
+    fun other(m: Med) = when (m) {
+        CALCIUM -> MAGNESIUM
+        MAGNESIUM -> CALCIUM
+        else -> null
+    }
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)
 
-    fun notifyOn(ctx: Context) = prefs(ctx).getBoolean(KEY_NOTIFY, false)
+    /** How a due dose is announced. Per phone, so each of you can choose. */
+    enum class Mode { OFF, NOTIFY, SILENT, FULLSCREEN_SILENT, FULLSCREEN }
 
-    fun setNotify(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_NOTIFY, on).apply()
+    fun mode(ctx: Context): Mode {
+        val p = prefs(ctx)
+        val saved = p.getString(KEY_MODE, null)
+        if (saved != null) return Mode.entries.firstOrNull { it.name == saved } ?: Mode.OFF
+        // before the modes there was only an on/off switch
+        return if (p.getBoolean(KEY_NOTIFY, false)) Mode.NOTIFY else Mode.OFF
+    }
+
+    fun setMode(ctx: Context, m: Mode) {
+        prefs(ctx).edit().putString(KEY_MODE, m.name).apply()
         schedule(ctx)
+    }
+
+    fun notifyOn(ctx: Context) = mode(ctx) != Mode.OFF
+
+    fun modeLabel(m: Mode) = when (m) {
+        Mode.OFF -> L.t("Ki", "Aus", "Off")
+        Mode.NOTIFY -> L.t("Értesítés hanggal", "Benachrichtigung mit Ton", "Notification with sound")
+        Mode.SILENT -> L.t("Néma értesítés", "Stille Benachrichtigung", "Silent notification")
+        Mode.FULLSCREEN_SILENT -> L.t("Teljes képernyő, néma", "Vollbild, lautlos", "Full screen, silent")
+        Mode.FULLSCREEN -> L.t("Teljes képernyős ébresztő", "Vollbild-Wecker", "Full-screen alarm")
     }
 
     /** "8:00, 14:00 20.00" -> sorted minutes; null if anything is not a time. */
@@ -121,15 +155,53 @@ object Meds {
 
     /** The other pill, if it was taken less than [MIN_GAP_MS] ago: (pill, time). */
     fun tooClose(ctx: Context, m: Med): Pair<Med, Long>? {
-        val o = other(m)
+        val o = other(m) ?: return null
         val last = o.lastDose(ctx) ?: return null
         return if (System.currentTimeMillis() - last < MIN_GAP_MS) o to last else null
     }
 
-    /** After a dose: drop its notification, plan the next alarm. */
+    /** After a dose: drop its notification and snooze, plan the next alarm. */
     fun taken(ctx: Context, m: Med) {
         ctx.getSystemService(NotificationManager::class.java).cancel(m.notificationId)
+        ctx.getSystemService(AlarmManager::class.java).cancel(snoozePending(ctx, m))
         schedule(ctx)
+    }
+
+    /** Log a dose from outside the app screen (notification button, alarm screen). */
+    fun logTaken(ctx: Context, m: Med) {
+        val r = QuickLog.log(ctx, m.title)
+        taken(ctx, m)
+        QuickLog.toast(ctx, m.title, r)
+        FeedWidget.refreshAll(ctx)
+        WearSync.publish(ctx, QuickLog.message(m.title, r))
+    }
+
+    /** Ask again in [SNOOZE_MS]; the notification goes away until then. */
+    fun snooze(ctx: Context, m: Med) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(m.notificationId)
+        setAlarm(ctx, System.currentTimeMillis() + SNOOZE_MS, snoozePending(ctx, m))
+    }
+
+    /** Stop the alarm sound but keep the reminder (re-posted without sound). */
+    fun mute(ctx: Context, m: Med) {
+        val s = m.status(ctx)
+        if (s.taken >= s.perDay) return
+        // cancel first: an update alone may keep the insistent sound going
+        ctx.getSystemService(NotificationManager::class.java).cancel(m.notificationId)
+        notify(ctx, m, s.taken + 1, s.perDay, Mode.SILENT)
+    }
+
+    /** Doses that are due now and not logged yet (for the alarm screen). */
+    fun dueNow(ctx: Context): List<Med> = ALL.filter { it.status(ctx).overdue }
+
+    /** Exact when Android allows it (alarm must ring on time), else the usual inexact one. */
+    private fun setAlarm(ctx: Context, at: Long, pi: PendingIntent) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
     }
 
     /** (Re)plan the alarm for the next slot of either pill. Cheap; call after any change. */
@@ -143,7 +215,7 @@ object Meds {
         val next = ALL.flatMap { m -> m.times(ctx).flatMap { listOf(todayAt(now, it), todayAt(now + 24 * HOUR, it)) } }
             .filter { it > now + 30_000 }
             .minOrNull() ?: return
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending(ctx))
+        setAlarm(ctx, next, pending(ctx))
     }
 
     /** Notify for each pill whose latest due slot is not taken yet (once per slot). */
@@ -161,14 +233,44 @@ object Meds {
             val tag = "$day/$due"
             if (prefs(ctx).getString(key, "") == tag) continue
             prefs(ctx).edit().putString(key, tag).apply()
-            notify(ctx, m, due + 1, slots.size)
+            notify(ctx, m, due + 1, slots.size, mode(ctx))
         }
         schedule(ctx)
     }
 
-    private fun notify(ctx: Context, m: Med, n: Int, perDay: Int) {
+    /** Snooze ran out: ask again if the dose is still not logged. */
+    fun snoozeDue(ctx: Context, m: Med) {
+        if (!notifyOn(ctx)) return
+        val s = m.status(ctx)
+        if (s.taken >= s.perDay) return
+        notify(ctx, m, s.taken + 1, s.perDay, mode(ctx))
+    }
+
+    private fun channels(nm: NotificationManager) {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Kalcium, magnézium, D-vitamin", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_SILENT, "Vitaminok – néma", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
+            enableVibration(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ALARM, "Vitaminok – ébresztő", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+            )
+            enableVibration(true)
+        })
+    }
+
+    private fun notify(ctx: Context, m: Med, n: Int, perDay: Int, mode: Mode) {
+        if (mode == Mode.OFF) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Anya: kalcium, magnézium", NotificationManager.IMPORTANCE_HIGH))
+        channels(nm)
+        val channel = when (mode) {
+            Mode.FULLSCREEN -> CHANNEL_ALARM
+            Mode.SILENT, Mode.FULLSCREEN_SILENT -> CHANNEL_SILENT
+            else -> CHANNEL
+        }
+        val fullScreen = mode == Mode.FULLSCREEN || mode == Mode.FULLSCREEN_SILENT
         val open = PendingIntent.getActivity(ctx, 41, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val done = PendingIntent.getBroadcast(
             ctx, 50 + m.notificationId,
@@ -180,16 +282,45 @@ object Meds {
                 "${o.label()} erst vor ${minutesAgo(t)} Min – wenn möglich noch warten.",
                 "${o.label()} only ${minutesAgo(t)} min ago – wait a bit if you can.")
         } ?: ""
-        val text = L.t("$n./$perDay. adag ideje", "Dosis $n/$perDay fällig", "Dose $n/$perDay due") + warn
-        val n2 = Notification.Builder(ctx, CHANNEL)
+        val text = (if (perDay == 1) L.t("Ma még nem volt", "Heute noch nicht", "Not given today yet")
+            else L.t("$n./$perDay. adag ideje", "Dosis $n/$perDay fällig", "Dose $n/$perDay due")) + warn
+        val later = PendingIntent.getBroadcast(
+            ctx, 70 + m.notificationId,
+            Intent(ctx, MedsReceiver::class.java).setAction(ACTION_SNOOZE).putExtra("med", m.code),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(L.entry(m.title))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("Bevettem", "Genommen", "Taken"), done).build())
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("10 perc múlva", "In 10 Min", "In 10 min"), later).build())
             .setAutoCancel(true)
-            .build()
+        if (mode == Mode.FULLSCREEN) {
+            val mute = PendingIntent.getBroadcast(
+                ctx, 90 + m.notificationId,
+                Intent(ctx, MedsReceiver::class.java).setAction(ACTION_MUTE).putExtra("med", m.code),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, L.t("Némít", "Stumm", "Mute"), mute).build())
+        }
+        if (fullScreen) {
+            val screen = PendingIntent.getActivity(
+                ctx, 80 + m.notificationId,
+                Intent(ctx, MedAlarmActivity::class.java)
+                    .putExtra("med", m.code)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            b.setCategory(Notification.CATEGORY_ALARM)
+                .setFullScreenIntent(screen, true)
+                .setContentIntent(screen)
+        }
+        val n2 = b.build()
+        // ring until someone reacts (Bevettem / 10 perc / Némít)
+        if (mode == Mode.FULLSCREEN) n2.flags = n2.flags or Notification.FLAG_INSISTENT
         try {
             nm.notify(m.notificationId, n2)
         } catch (e: SecurityException) {
@@ -200,6 +331,15 @@ object Meds {
     private fun minutesAgo(t: Long) = (System.currentTimeMillis() - t) / 60_000
 
     const val ACTION_TAKEN = "hu.csicsi.szoptatas.MED_TAKEN"
+    const val ACTION_SNOOZE = "hu.csicsi.szoptatas.MED_SNOOZE"
+    const val ACTION_MUTE = "hu.csicsi.szoptatas.MED_MUTE"
+    const val ACTION_SNOOZE_DUE = "hu.csicsi.szoptatas.MED_SNOOZE_DUE"
+
+    private fun snoozePending(ctx: Context, m: Med) = PendingIntent.getBroadcast(
+        ctx, 60 + m.notificationId,
+        Intent(ctx, MedsReceiver::class.java).setAction(ACTION_SNOOZE_DUE).putExtra("med", m.code),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun pending(ctx: Context) = PendingIntent.getBroadcast(
         ctx, 40, Intent(ctx, MedsReceiver::class.java),
@@ -211,14 +351,29 @@ object Meds {
 class MedsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         L.load(ctx)
-        if (intent.action == Meds.ACTION_TAKEN) {
-            val m = Meds.of(intent.getStringExtra("med")) ?: return
-            val r = QuickLog.log(ctx, m.title)
-            Meds.taken(ctx, m)
-            QuickLog.toast(ctx, m.title, r)
-            FeedWidget.refreshAll(ctx)
-            WearSync.publish(ctx, QuickLog.message(m.title, r))
-            return
+        when (intent.action) {
+            Meds.ACTION_TAKEN -> {
+                Meds.of(intent.getStringExtra("med"))?.let { Meds.logTaken(ctx, it) }
+                return
+            }
+            Meds.ACTION_SNOOZE -> {
+                Meds.of(intent.getStringExtra("med"))?.let { Meds.snooze(ctx, it) }
+                return
+            }
+            Meds.ACTION_MUTE -> {
+                Meds.of(intent.getStringExtra("med"))?.let { Meds.mute(ctx, it) }
+                return
+            }
+            Meds.ACTION_SNOOZE_DUE -> {
+                val m = Meds.of(intent.getStringExtra("med")) ?: return
+                Feeding.requestSync(ctx)
+                val pending = goAsync()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    Meds.snoozeDue(ctx, m)
+                    pending.finish()
+                }, 8_000)
+                return
+            }
         }
         // a dose logged on the other phone may not have synced yet: pull first, then check
         Feeding.requestSync(ctx)

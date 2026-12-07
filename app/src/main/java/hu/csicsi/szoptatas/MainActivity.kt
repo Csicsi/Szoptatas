@@ -231,7 +231,10 @@ class MainActivity : Activity() {
         root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnIbuprofen, btnCalcium, btnMagnesium)))
 
         btnVitamin = bigButton(L.t("D-vitamin", "Vitamin D", "Vitamin D"), VITAMIN, R.drawable.ic_sun) {
-            guarded("vitamin", sinceMidnight = true, contains = true) { log("D-vitamin (Noel)") }
+            guarded("vitamin", sinceMidnight = true, contains = true) {
+                log(Meds.VITAMIN_D.title)
+                Meds.taken(this, Meds.VITAMIN_D)
+            }
         }
         root.addView(card(
             L.t("Egyéb", "Sonstiges", "Other"),
@@ -483,12 +486,10 @@ class MainActivity : Activity() {
         }
         val fa = FeedAlert.hours(this)
         menu.menu.add(0, 6, 3, L.t("Etetés emlékeztető", "Fütter-Erinnerung", "Feeding reminder") + ": " + (if (fa == 0) L.t("ki", "aus", "off") else "$fa " + L.t("óra után", "Std", "h")))
-        menu.menu.add(0, 8, 3, L.t("Kalcium, magnézium értesítés", "Calcium/Magnesium-Erinnerung", "Calcium/magnesium reminder")).apply {
-            isCheckable = true
-            isChecked = Meds.notifyOn(this@MainActivity)
-        }
+        menu.menu.add(0, 8, 3, L.t("Vitamin emlékeztető", "Vitamin-Erinnerung", "Vitamin reminder") + ": " + Meds.modeLabel(Meds.mode(this)))
         menu.menu.add(0, 9, 3, "${Meds.CALCIUM.label()}: ${Meds.CALCIUM.timesText(this)}")
         menu.menu.add(0, 10, 3, "${Meds.MAGNESIUM.label()}: ${Meds.MAGNESIUM.timesText(this)}")
+        menu.menu.add(0, 12, 3, "${Meds.VITAMIN_D.label()}: ${Meds.VITAMIN_D.timesText(this)}")
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
         menu.menu.add(0, 5, 4, L.t("Naptár frissítése most", "Kalender jetzt synchronisieren", "Sync calendar now"))
         menu.menu.add(0, 7, 5, "Nyelv / Sprache / Language: ${L.lang.title}")
@@ -511,18 +512,10 @@ class MainActivity : Activity() {
                 5 -> forceSync(null)
                 6 -> pickFeedAlert()
                 7 -> pickLanguage()
-                8 -> {
-                    val on = !Meds.notifyOn(this)
-                    Meds.setNotify(this, on)
-                    if (on) askNotificationPermission()
-                    showBanner(
-                        if (on) L.t("Kalcium, magnézium értesítés bekapcsolva", "Calcium/Magnesium-Erinnerung an", "Calcium/magnesium reminder on")
-                        else L.t("Kalcium, magnézium értesítés kikapcsolva", "Calcium/Magnesium-Erinnerung aus", "Calcium/magnesium reminder off"),
-                        canUndo = false,
-                    )
-                }
+                8 -> pickMedsMode()
                 9 -> editMedTimes(Meds.CALCIUM)
                 10 -> editMedTimes(Meds.MAGNESIUM)
+                12 -> editMedTimes(Meds.VITAMIN_D)
                 11 -> Updates.check(this, manual = true) { showBanner(it, canUndo = false) }
             }
             true
@@ -730,6 +723,51 @@ class MainActivity : Activity() {
                     showBanner("${m.label()}: ${m.timesText(this)}", canUndo = false)
                     refresh()
                 }
+            }
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
+            .show()
+    }
+
+    /** Off / notification / silent / full screen (silent or ringing), per phone. */
+    private fun pickMedsMode() {
+        val modes = Meds.Mode.entries
+        val current = modes.indexOf(Meds.mode(this))
+        AlertDialog.Builder(this)
+            .setTitle(L.t("Kalcium, magnézium, D-vitamin", "Calcium, Magnesium, Vitamin D", "Calcium, magnesium, vitamin D"))
+            .setSingleChoiceItems(modes.map { Meds.modeLabel(it) }.toTypedArray(), current) { d, which ->
+                d.dismiss()
+                val m = modes[which]
+                Meds.setMode(this, m)
+                showBanner(L.t("Vitamin emlékeztető", "Vitamin-Erinnerung", "Vitamin reminder") + ": " + Meds.modeLabel(m), canUndo = false)
+                if (m == Meds.Mode.OFF) return@setSingleChoiceItems
+                askNotificationPermission()
+                if (m == Meds.Mode.FULLSCREEN || m == Meds.Mode.FULLSCREEN_SILENT) askAlarmPermissions()
+            }
+            .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
+            .show()
+    }
+
+    /** Android 14+ asks the user for full-screen reminders, Android 12+ for exact alarms. */
+    private fun askAlarmPermissions() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val am = getSystemService(android.app.AlarmManager::class.java)
+        val pkg = Uri.parse("package:$packageName")
+        val intent = when {
+            Build.VERSION.SDK_INT >= 34 && !nm.canUseFullScreenIntent() ->
+                Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg)
+            Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms() ->
+                Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
+            else -> return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(L.t("Engedély kell", "Berechtigung nötig", "Permission needed"))
+            .setMessage(L.t(
+                "Kapcsold be a következő képernyőn, hogy az emlékeztető teljes képernyőn és pontosan jelenjen meg. Utána válaszd újra ezt a módot, ha még egy engedély hiányzik.",
+                "Bitte auf dem nächsten Bildschirm erlauben, damit die Erinnerung im Vollbild und pünktlich kommt. Danach den Modus nochmal wählen, falls noch eine Berechtigung fehlt.",
+                "Allow it on the next screen so the reminder shows full screen and on time. Then pick this mode again if another permission is still missing.",
+            ))
+            .setPositiveButton("OK") { _, _ ->
+                try { startActivity(intent) } catch (e: Exception) { /* settings screen missing on this phone */ }
             }
             .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
             .show()
