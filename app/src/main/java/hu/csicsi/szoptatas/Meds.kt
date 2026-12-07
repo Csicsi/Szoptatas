@@ -122,7 +122,7 @@ object Meds {
         Mode.OFF -> L.t("Ki", "Aus", "Off")
         Mode.NOTIFY -> L.t("Értesítés hanggal", "Benachrichtigung mit Ton", "Notification with sound")
         Mode.SILENT -> L.t("Néma értesítés", "Stille Benachrichtigung", "Silent notification")
-        Mode.FULLSCREEN_SILENT -> L.t("Teljes képernyő, néma", "Vollbild, lautlos", "Full screen, silent")
+        Mode.FULLSCREEN_SILENT -> L.t("Teljes képernyő, néma (feloldáskor látszik)", "Vollbild, lautlos (beim Entsperren)", "Full screen, silent (shows when you unlock)")
         Mode.FULLSCREEN -> L.t("Teljes képernyős ébresztő", "Vollbild-Wecker", "Full-screen alarm")
     }
 
@@ -311,6 +311,7 @@ object Meds {
                 ctx, 80 + m.notificationId,
                 Intent(ctx, MedAlarmActivity::class.java)
                     .putExtra("med", m.code)
+                    .putExtra("ring", mode == Mode.FULLSCREEN)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )

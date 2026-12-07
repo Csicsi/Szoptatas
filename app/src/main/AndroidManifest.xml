@@ -38,8 +38,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:showWhenLocked="true"
-            android:taskAffinity=""
-            android:turnScreenOn="true" />
+            android:taskAffinity="" />
 
         <activity
             android:name=".SettingsActivity"

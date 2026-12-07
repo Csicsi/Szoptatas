@@ -19,6 +19,7 @@ import java.util.Locale
 
 /**
  * Full-screen reminder over the lock screen for due vitamins / pills.
+ * In silent mode it does not turn the screen on; it is just there when you wake the phone.
  * The sound (if any) belongs to the notification, so every button here ends it:
  * "Bevettem" logs the dose, "10 perc" snoozes, "Némít" keeps a silent notification.
  */
@@ -30,14 +31,19 @@ class MedAlarmActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         L.load(this)
+        // silent mode: wait on the lock screen without lighting it up, so it is
+        // the first thing you see when you pick up the phone; alarm mode wakes the screen
+        val ring = intent.getBooleanExtra("ring", false)
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
-            setTurnScreenOn(true)
+            setTurnScreenOn(ring)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            @Suppress("DEPRECATION")
+            if (ring) window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (ring) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         build()
     }
 
