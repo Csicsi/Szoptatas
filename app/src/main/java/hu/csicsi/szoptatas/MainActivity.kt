@@ -217,6 +217,7 @@ class MainActivity : Activity() {
             row(
                 bigButton(L.t("Tápszer", "Säuglingsmilch", "Formula"), FORMULA, R.drawable.ic_bottle) { guarded("Tápszer", 15 * MIN) { askMl("Tápszer") } },
                 bigButton(L.t("Anyatej", "Muttermilch", "Breast milk"), MILK, R.drawable.ic_milk) { guarded("Anyatej", 15 * MIN) { askMl("Anyatej") } },
+                bigButton(L.t("Fejés", "Abpumpen", "Pumped"), PUMP, R.drawable.ic_drop) { guarded("Fejés", 15 * MIN) { askMl("Fejés", leftover = false) } },
             ),
         ))
 
@@ -438,6 +439,7 @@ class MainActivity : Activity() {
         chip("${L.t("kakis", "Stuhl", "dirty")} ${sum.dirty}")
         if (sum.formulaMl > 0) chip("${L.t("táp", "Säuglingsmilch", "formula")} ${sum.formulaMl} ml")
         if (sum.breastMilkMl > 0) chip("${L.t("anyatej", "Muttermilch", "breast milk")} ${sum.breastMilkMl} ml")
+        if (sum.pumpedMl > 0) chip("${L.t("fejés", "abgepumpt", "pumped")} ${sum.pumpedMl} ml")
         sum.lastWeight?.let { chip("$it g") }
 
         btnVitamin.text = if (sum.vitaminToday) L.t("D-vitamin ma kész", "Vitamin D heute erledigt", "Vitamin D done today") else L.t("D-vitamin", "Vitamin D", "Vitamin D")
@@ -899,14 +901,14 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun askMl(kind: String) {
+    private fun askMl(kind: String, leftover: Boolean = true) {
         val amount = numberField("ml")
-        val leftover = numberField(L.t("maradt az alján (ml, opcionális)", "Rest in der Flasche (ml, optional)", "left in bottle (ml, optional)"))
+        val rest = numberField(L.t("maradt az alján (ml, opcionális)", "Rest in der Flasche (ml, optional)", "left in bottle (ml, optional)"))
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(amount)
-            addView(leftover)
+            if (leftover) addView(rest)
         }
         AlertDialog.Builder(this)
             .setTitle(L.entry(kind))
@@ -914,8 +916,8 @@ class MainActivity : Activity() {
             .setPositiveButton(L.t("Mentés", "Speichern", "Save")) { _, _ ->
                 val ml = amount.text.toString().trim()
                 if (ml.isEmpty()) return@setPositiveButton
-                val rest = leftover.text.toString().trim()
-                val title = if (rest.isEmpty()) "$kind $ml ml" else "$kind $ml ml (maradt $rest ml)"
+                val left = rest.text.toString().trim()
+                val title = if (left.isEmpty()) "$kind $ml ml" else "$kind $ml ml (maradt $left ml)"
                 log(title)
             }
             .setNegativeButton(L.t("Mégse", "Abbrechen", "Cancel"), null)
@@ -1072,6 +1074,7 @@ class MainActivity : Activity() {
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
+        val PUMP = Color.parseColor("#8E4E9E")
         val PILL = Color.parseColor("#6B5CA5")
         val CALCIUM = Color.parseColor("#3E8C82")
         val MAGNESIUM = Color.parseColor("#4F6FA8")
