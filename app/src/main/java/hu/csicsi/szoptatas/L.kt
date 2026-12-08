@@ -61,6 +61,7 @@ object L {
         "tápszer" to ("Säuglingsmilch" to "formula"),
         "Anyatej" to ("Muttermilch" to "Breast milk"),
         "anyatej" to ("Muttermilch" to "breast milk"),
+        "Fejés" to ("Abgepumpt" to "Pumped"),
         "Súly" to ("Gewicht" to "Weight"),
         "maradt" to ("Rest" to "left over"),
         "Szopi" to ("Stillen" to "Breastfeeding"),

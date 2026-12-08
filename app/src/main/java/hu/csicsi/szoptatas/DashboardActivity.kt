@@ -147,6 +147,16 @@ class DashboardActivity : Activity() {
                 legend(FORMULA to L.t("tápszer", "Säuglingsmilch", "formula"), MILK to L.t("anyatej", "Muttermilch", "breast milk")),
             ))
         }
+
+        if (stats.any { it.pumpedMl > 0 }) {
+            content.addView(card(
+                L.t("Fejés (ml)", "Abgepumpt (ml)", "Pumped (ml)"),
+                BarChartView(this).apply {
+                    set(labels, listOf(PUMP to stats.map { it.pumpedMl.toFloat() }))
+                },
+                note(L.t("Ma", "Heute", "Today") + ": ${stats.last().pumpedMl} ml"),
+            ))
+        }
     }
 
     /** One day as a list: each feed with its minutes, and the break before the next one. */
@@ -399,5 +409,6 @@ class DashboardActivity : Activity() {
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
+        val PUMP = Color.parseColor("#8E4E9E")
     }
 }

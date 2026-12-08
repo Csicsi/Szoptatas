@@ -11,6 +11,7 @@ data class DayStats(
     val dirty: Int,
     val formulaMl: Int,
     val breastMilkMl: Int,
+    val pumpedMl: Int,
 )
 
 data class WeightPoint(val time: Long, val grams: Int)
@@ -28,6 +29,7 @@ object Stats {
     val FORMULA = Regex("""(?i)(tápszer|táp)\D{0,3}(\d+)\s*ml""")
     val MILK = Regex("""(?i)(anyatej|tej)\D{0,3}(\d+)\s*ml""")
     val WEIGHT = Regex("""(?i)^(súly\s*)?(\d{4,5})\s*(g|gr)\b""")
+    val PUMPED = Regex("""(?i)fejés\D{0,3}(\d+)\s*ml""")
 
     private const val DAY = 24L * 60 * 60 * 1000
 
@@ -50,6 +52,7 @@ object Stats {
             dirty = d.count { it.title.contains("kakis", ignoreCase = true) },
             formulaMl = d.sumOf { FORMULA.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
             breastMilkMl = d.sumOf { MILK.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
+            pumpedMl = d.sumOf { PUMPED.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0 },
         )
     }
 
