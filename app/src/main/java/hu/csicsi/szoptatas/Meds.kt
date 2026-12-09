@@ -29,6 +29,7 @@ class Med(
     fun label() = when (code) {
         "ca" -> L.t("Kalcium", "Calcium", "Calcium")
         "d" -> L.t("D-vitamin", "Vitamin D", "Vitamin D")
+        "b6" -> L.t("B6-vitamin", "Vitamin B6", "Vitamin B6")
         else -> L.t("Magnézium", "Magnesium", "Magnesium")
     }
 
@@ -67,6 +68,7 @@ class Med(
 
 /**
  * Calcium (2 pills, 3× a day) and magnesium (2× a day), not at the same time,
+ * vitamin B6 (2 pills, 3× a day, fine together with calcium),
  * plus Noel's daily vitamin D (only reminded, no gap rule).
  * The default times keep 3 hours between the two; logging one within [MIN_GAP_MS]
  * of the other asks first. Doses are read from the shared calendar, so a dose
@@ -87,11 +89,13 @@ object Meds {
     val CALCIUM = Med("ca", "Kalcium 2 db", "kalcium", "08:00,14:00,20:00", 3)
     val MAGNESIUM = Med("mg", "Magnézium", "magnézium", "11:00,17:00", 4)
     val VITAMIN_D = Med("d", "D-vitamin (Noel)", "d-vitamin", "10:00", 5)
-    val ALL = listOf(CALCIUM, MAGNESIUM, VITAMIN_D)
+    // title without "vitamin": the D-vitamin check looks for that word
+    val B6 = Med("b6", "B6 2 db", "b6", "08:00,14:00,20:00", 6)
+    val ALL = listOf(CALCIUM, MAGNESIUM, B6, VITAMIN_D)
 
     fun of(code: String?) = ALL.firstOrNull { it.code == code }
 
-    /** The pill that must not be taken together with [m]; null for vitamin D. */
+    /** The pill that must not be taken together with [m]; null for vitamin D and B6. */
     fun other(m: Med) = when (m) {
         CALCIUM -> MAGNESIUM
         MAGNESIUM -> CALCIUM
@@ -263,7 +267,7 @@ object Meds {
     }
 
     private fun channels(nm: NotificationManager) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Kalcium, magnézium, D-vitamin", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Kalcium, magnézium, B6, D-vitamin", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_SILENT, "Vitaminok – néma", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
             enableVibration(false)

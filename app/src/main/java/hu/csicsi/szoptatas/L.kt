@@ -56,6 +56,7 @@ object L {
         "D-vitamin (Noel)" to ("Vitamin D" to "Vitamin D"),
         "Kalcium" to ("Calcium" to "Calcium"),
         "Magnézium" to ("Magnesium" to "Magnesium"),
+        "B6 2 db" to ("Vitamin B6 2 Stk." to "Vitamin B6 2 pcs"),
         " db" to (" Stk." to " pcs"),
         "Tápszer" to ("Säuglingsmilch" to "Formula"),
         "tápszer" to ("Säuglingsmilch" to "formula"),

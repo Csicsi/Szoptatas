@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var btnIbuprofen: Button
     private lateinit var btnCalcium: Button
     private lateinit var btnMagnesium: Button
+    private lateinit var btnB6: Button
     private lateinit var feedCard: LinearLayout
     private lateinit var alarmButton: TextView
     private lateinit var alarmButton6: TextView
@@ -229,7 +230,9 @@ class MainActivity : Activity() {
         }.apply { maxLines = 2 }
         btnCalcium = bigButton(Meds.CALCIUM.label(), CALCIUM, R.drawable.ic_pill) { takeMed(Meds.CALCIUM) }.apply { maxLines = 2 }
         btnMagnesium = bigButton(Meds.MAGNESIUM.label(), MAGNESIUM, R.drawable.ic_pill) { takeMed(Meds.MAGNESIUM) }.apply { maxLines = 2 }
-        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnIbuprofen, btnCalcium, btnMagnesium)))
+        btnB6 = bigButton(Meds.B6.label(), B6, R.drawable.ic_pill) { takeMed(Meds.B6) }.apply { maxLines = 2 }
+        // calcium and B6 side by side: they can be taken together
+        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnCalcium, btnB6), row(btnMagnesium, btnIbuprofen)))
 
         btnVitamin = bigButton(L.t("D-vitamin", "Vitamin D", "Vitamin D"), VITAMIN, R.drawable.ic_sun) {
             guarded("vitamin", sinceMidnight = true, contains = true) {
@@ -450,6 +453,7 @@ class MainActivity : Activity() {
 
         calciumToday = sum.calciumToday
         magnesiumToday = sum.magnesiumToday
+        b6Today = sum.b6Today
         updateMeds()
 
 
@@ -491,6 +495,7 @@ class MainActivity : Activity() {
         menu.menu.add(0, 8, 3, L.t("Vitamin emlékeztető", "Vitamin-Erinnerung", "Vitamin reminder") + ": " + Meds.modeLabel(Meds.mode(this)))
         menu.menu.add(0, 9, 3, "${Meds.CALCIUM.label()}: ${Meds.CALCIUM.timesText(this)}")
         menu.menu.add(0, 10, 3, "${Meds.MAGNESIUM.label()}: ${Meds.MAGNESIUM.timesText(this)}")
+        menu.menu.add(0, 14, 3, "${Meds.B6.label()}: ${Meds.B6.timesText(this)}")
         menu.menu.add(0, 12, 3, "${Meds.VITAMIN_D.label()}: ${Meds.VITAMIN_D.timesText(this)}")
         menu.menu.add(0, 13, 3, L.t("Emlékeztető kipróbálása (10 mp)", "Erinnerung testen (10 s)", "Test reminder (10 s)"))
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
@@ -518,6 +523,7 @@ class MainActivity : Activity() {
                 8 -> pickMedsMode()
                 9 -> editMedTimes(Meds.CALCIUM)
                 10 -> editMedTimes(Meds.MAGNESIUM)
+                14 -> editMedTimes(Meds.B6)
                 12 -> editMedTimes(Meds.VITAMIN_D)
                 13 -> {
                     askNotificationPermission()
@@ -661,12 +667,14 @@ class MainActivity : Activity() {
 
     private var calciumToday = 0
     private var magnesiumToday = 0
+    private var b6Today = 0
 
     /** "Kalcium 1/3 · 14:00", red when a slot passed without a dose, green when done for today. */
     private fun updateMeds() {
         listOf(
             Triple(btnCalcium, Meds.CALCIUM, calciumToday),
             Triple(btnMagnesium, Meds.MAGNESIUM, magnesiumToday),
+            Triple(btnB6, Meds.B6, b6Today),
         ).forEach { (b, m, taken) ->
             val s = m.status(this, taken)
             val second = when {
@@ -680,6 +688,7 @@ class MainActivity : Activity() {
                 s.taken >= s.perDay -> DONE
                 s.overdue -> DUE
                 m === Meds.CALCIUM -> CALCIUM
+                m === Meds.B6 -> B6
                 else -> MAGNESIUM
             })
         }
@@ -741,7 +750,7 @@ class MainActivity : Activity() {
         val modes = Meds.Mode.entries
         val current = modes.indexOf(Meds.mode(this))
         AlertDialog.Builder(this)
-            .setTitle(L.t("Kalcium, magnézium, D-vitamin", "Calcium, Magnesium, Vitamin D", "Calcium, magnesium, vitamin D"))
+            .setTitle(L.t("Kalcium, magnézium, B6, D-vitamin", "Calcium, Magnesium, B6, Vitamin D", "Calcium, magnesium, B6, vitamin D"))
             .setSingleChoiceItems(modes.map { Meds.modeLabel(it) }.toTypedArray(), current) { d, which ->
                 d.dismiss()
                 val m = modes[which]
@@ -1078,6 +1087,7 @@ class MainActivity : Activity() {
         val PILL = Color.parseColor("#6B5CA5")
         val CALCIUM = Color.parseColor("#3E8C82")
         val MAGNESIUM = Color.parseColor("#4F6FA8")
+        val B6 = Color.parseColor("#8A4F7D")
         val VITAMIN = Color.parseColor("#E0892E")
         val GREY = Color.parseColor("#66707D")
         val DONE = Color.parseColor("#2E7D32")

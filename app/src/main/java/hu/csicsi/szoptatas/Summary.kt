@@ -17,6 +17,7 @@ data class Summary(
     val lastWeight: Int?,
     val calciumToday: Int,
     val magnesiumToday: Int,
+    val b6Today: Int,
 ) {
     companion object {
         private val FORMULA = Regex("""(?i)(tápszer|táp)\D{0,3}(\d+)\s*ml""")
@@ -46,6 +47,7 @@ data class Summary(
                 lastIbuprofen = month.lastOrNull { it.title.contains("ibuprofen", ignoreCase = true) }?.start,
                 calciumToday = today.count { Meds.CALCIUM.matches(it.title) },
                 magnesiumToday = today.count { Meds.MAGNESIUM.matches(it.title) },
+                b6Today = today.count { Meds.B6.matches(it.title) },
                 lastWeight = month.lastOrNull { WEIGHT.containsMatchIn(it.title.trim()) }
                     ?.let { WEIGHT.find(it.title.trim())?.groupValues?.get(2)?.toIntOrNull() },
             )
