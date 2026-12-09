@@ -1,10 +1,11 @@
 plugins {
     id("com.android.application")
+    id("com.google.devtools.ksp")
 }
 
 android {
     namespace = "hu.csicsi.szoptatas"
-    compileSdk = 36
+    compileSdk = 37 // AppFunctions (Gemini) needs 37
 
     defaultConfig {
         applicationId = "hu.csicsi.szoptatas"
@@ -53,4 +54,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     // Google Play in-app updates ("Új verzió érhető el" popup)
     implementation("com.google.android.play:app-update:2.1.0")
+    // Gemini / agents can call Noel's functions (Android 16+, test)
+    implementation("androidx.appfunctions:appfunctions:1.0.0")
+    ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
