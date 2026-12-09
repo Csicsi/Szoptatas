@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- long-press the app icon: straight into the voice command -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_mic_shortcut"
+        android:shortcutShortLabel="@string/shortcut_voice">
+        <intent
+            android:action="hu.csicsi.szoptatas.VOICE"
+            android:targetClass="hu.csicsi.szoptatas.MainActivity"
+            android:targetPackage="hu.csicsi.szoptatas" />
+    </shortcut>
+</shortcuts>

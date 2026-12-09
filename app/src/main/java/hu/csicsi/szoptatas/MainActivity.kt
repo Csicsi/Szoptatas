@@ -84,11 +84,18 @@ class MainActivity : Activity() {
         }
     }
     private var observing = false
+    private var pendingVoice = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         L.load(this)
         setContentView(buildUi().apply { padForSystemBars() })
+        pendingVoice = intent?.action == Voice.ACTION
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Voice.ACTION) pendingVoice = true
     }
 
     override fun onResume() {
@@ -110,6 +117,10 @@ class MainActivity : Activity() {
         handler.postDelayed(tick, 30_000)
         Updates.check(this, manual = false) { showBanner(it, canUndo = false) }
         Changelog.showIfNew(this)
+        if (pendingVoice) {
+            pendingVoice = false
+            listen()
+        }
     }
 
     override fun onPause() {
@@ -141,6 +152,9 @@ class MainActivity : Activity() {
                 setTextColor(c(R.color.text))
                 setPadding(dp(4), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (Voice.enabled(this@MainActivity)) {
+                addView(iconButton(R.drawable.ic_mic, L.t("Hangparancs", "Sprachbefehl", "Voice command")) { listen() })
+            }
             addView(iconButton(R.drawable.ic_refresh, "Frissítés") { forceSync(it) })
             addView(iconButton(R.drawable.ic_chart, "Áttekintés") {
                 startActivity(Intent(this@MainActivity, DashboardActivity::class.java))
@@ -502,6 +516,10 @@ class MainActivity : Activity() {
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
         menu.menu.add(0, 5, 4, L.t("Naptár frissítése most", "Kalender jetzt synchronisieren", "Sync calendar now"))
         menu.menu.add(0, 7, 5, "Nyelv / Sprache / Language: ${L.lang.title}")
+        menu.menu.add(0, 15, 6, L.t("Hangparancs (teszt)", "Sprachbefehl (Test)", "Voice command (test)")).apply {
+            isCheckable = true
+            isChecked = Voice.enabled(this@MainActivity)
+        }
         menu.menu.add(0, 11, 6, L.t("Frissítés keresése", "Nach Updates suchen", "Check for updates") + " (${Updates.versionName(this)})")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -532,6 +550,10 @@ class MainActivity : Activity() {
                     showBanner(L.t("10 mp múlva jön – zárd le a telefont", "Kommt in 10 s – Handy sperren", "Coming in 10 s – lock the phone"), canUndo = false)
                 }
                 11 -> Updates.check(this, manual = true) { showBanner(it, canUndo = false) }
+                15 -> {
+                    Voice.setEnabled(this, !Voice.enabled(this))
+                    recreate()
+                }
             }
             true
         }
@@ -847,6 +869,47 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    // ---- voice (test feature) ----
+
+    private fun listen() {
+        val prompt = L.t("Pl. bal / jobb / stop / csere / pisis pelus / tápszer 60",
+            "Ungarisch: bal / jobb / stop / pisis pelus", "Hungarian: bal / jobb / stop / pisis pelus")
+        try {
+            startActivityForResult(Voice.listenIntent(prompt), REQ_VOICE)
+        } catch (e: android.content.ActivityNotFoundException) {
+            showBanner(L.t("Nincs beszédfelismerő a telefonon", "Keine Spracherkennung auf dem Handy", "No speech recognition on this phone"), canUndo = false)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_VOICE || resultCode != RESULT_OK) return
+        val heard = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        when (val cmd = Voice.parse(heard)) {
+            null -> {
+                haptic(false)
+                val said = heard.firstOrNull()?.let { " „$it”" } ?: ""
+                showBanner(L.t("Nem értettem", "Nicht verstanden", "Didn't get that") + said, canUndo = false)
+            }
+            is Voice.Command.Start -> afterFeedChange(Feeding.start(this, cmd.side))
+            Voice.Command.Switch -> {
+                val side = Feeding.running(this)?.side?.other() ?: Feeding.lastFeed(this)?.side?.other() ?: Side.LEFT
+                afterFeedChange(Feeding.start(this, side))
+            }
+            Voice.Command.Stop -> if (Feeding.running(this) == null) {
+                showBanner(L.t("Nincs futó szopi", "Kein laufendes Stillen", "No feed running"), canUndo = false)
+            } else {
+                afterFeedChange(Feeding.stop(this))
+            }
+            is Voice.Command.Log -> {
+                val kind = cmd.title.substringBefore(" ")
+                if (cmd.title.endsWith("pelus")) guarded(cmd.title, 5 * MIN) { log(cmd.title) }
+                else guarded(kind, 15 * MIN) { log(cmd.title) }
+            }
+            is Voice.Command.AskMl -> guarded(cmd.kind, 15 * MIN) { askMl(cmd.kind) }
+        }
+    }
+
     private fun log(title: String) {
         remember(Feeding.logNow(this, title), title)
     }
@@ -1094,6 +1157,7 @@ class MainActivity : Activity() {
         val DONE = Color.parseColor("#2E7D32")
         val DUE = Color.parseColor("#C62828")
         const val MIN = 60_000L
+        const val REQ_VOICE = 78
         const val NEXT_FEED_MS = 3 * 60 * 60_000L
         const val LONG_BREAK_MS = 6 * 60 * 60_000L
     }

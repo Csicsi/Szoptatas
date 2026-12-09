@@ -8,5 +8,6 @@
     <string name="no_entries">Még nincs bejegyzés</string>
     <string name="pick_calendar">Melyik naptárba kerüljenek a bejegyzések?</string>
     <string name="saved">Mentve. Tedd ki a widgetet a kezdőképernyőre.</string>
+    <string name="shortcut_voice">Hangparancs</string>
     <string name="need_permission">Naptár-engedély szükséges.</string>
 </resources>
