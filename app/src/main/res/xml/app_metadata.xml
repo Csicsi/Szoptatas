@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Gemini reads about Noel as a whole (AppFunctions test) -->
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:description="Baby care log for one baby (Noel). Entries go into a shared Google Calendar used by both parents.
+Operational Patterns:
+  - Users often speak Hungarian: szopi/szoptatás = breastfeeding, bal = left, jobb = right, csere/másik = switch, stop/vége = stop, pelus = nappy, pisis = wet, kakis = dirty, tápszer = formula, anyatej = breast milk.
+  - Use getStatus to answer when the baby last ate or what happened today.
+  - Answer in the user's language; the functions return Hungarian confirmations.
+Constraints:
+  - Only one breastfeed runs at a time; starting the other side ends the running one.
+  - logBottle needs the amount in ml; ask if the user didn't say it."
+    appfn:displayDescription="@string/app_function_display_description" />

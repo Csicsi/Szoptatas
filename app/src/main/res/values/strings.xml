@@ -9,5 +9,6 @@
     <string name="pick_calendar">Melyik naptárba kerüljenek a bejegyzések?</string>
     <string name="saved">Mentve. Tedd ki a widgetet a kezdőképernyőre.</string>
     <string name="shortcut_voice">Hangparancs</string>
+    <string name="app_function_display_description">Szopi, pelus és üveg naplózása a Noel naptárába</string>
     <string name="need_permission">Naptár-engedély szükséges.</string>
 </resources>
