@@ -44,7 +44,13 @@ data class FeedSession(val items: List<TimelineItem>) {
     val hasKnownLength get() = breast.any { !it.running && it.hasLength }
 }
 
-data class TimelineDay(val dayStart: Long, val items: List<TimelineItem>)
+/** [joints]: multi-part feeds, [longBreaks]: 2 h+ breaks; both as start–end, may cross midnight. */
+data class TimelineDay(
+    val dayStart: Long,
+    val items: List<TimelineItem>,
+    val joints: List<Pair<Long, Long>> = emptyList(),
+    val longBreaks: List<Pair<Long, Long>> = emptyList(),
+)
 
 /** Parses calendar titles (app-made and hand-written) into numbers for the dashboard. */
 object Stats {
@@ -57,7 +63,10 @@ object Stats {
     fun pumpedMl(title: String): Int? = PUMPED.find(title)?.groupValues?.get(2)?.toIntOrNull()
 
     /** Breaks up to this long (side switch, burping) keep segments in one feeding. */
-    const val SESSION_JOIN_MIN = 30L
+    const val SESSION_JOIN_MIN = 15L
+
+    /** Breaks this long are marked orange (longer naps). */
+    const val LONG_BREAK_MIN = 120L
 
     private const val DAY = 24L * 60 * 60 * 1000
 
@@ -162,9 +171,20 @@ object Stats {
         val today = startOfDay(now)
         val from = today - (days - 1) * DAY
         val items = Feeding.entriesSince(ctx, from - DAY).mapNotNull { toItem(it, now) }
+        // sessions over all days, so feeds and breaks that cross midnight are not cut in two
+        val sessions = sessions(items)
+        val joints = sessions.filter { it.items.size > 1 }.map { it.start to it.end }
+        val longBreaks = sessions.zipWithNext { a, b -> a.end to b.start }
+            .filter { (a, b) -> b - a >= LONG_BREAK_MIN * 60_000 }
+        fun overlaps(r: Pair<Long, Long>, d: Long) = r.second > d && r.first < d + DAY
         return (0 until days).map { i ->
             val d = today - i * DAY
-            TimelineDay(d, items.filter { it.end >= d && it.start < d + DAY })
+            TimelineDay(
+                d,
+                items.filter { it.end >= d && it.start < d + DAY },
+                joints.filter { overlaps(it, d) },
+                longBreaks.filter { overlaps(it, d) },
+            )
         }
     }
 

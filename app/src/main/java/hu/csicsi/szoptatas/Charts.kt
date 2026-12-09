@@ -266,16 +266,9 @@ class TimelineView(ctx: Context) : View(ctx) {
             c.drawRoundRect(rect, context.dpf(3f), context.dpf(3f), track)
 
             // one feeding (side switch, burping): thin line between its parts
-            val sessions = Stats.sessions(d.items)
-            sessions.forEach { sess ->
-                if (sess.items.size > 1) c.drawLine(x(d.dayStart, sess.start), cy, x(d.dayStart, sess.end), cy, joint)
-            }
-            // long breaks (2 h+) as an orange line, to spot the longer naps
-            sessions.zipWithNext { a, b ->
-                if (b.start - a.end >= DashboardActivity.LONG_GAP_MIN * 60_000L) {
-                    c.drawLine(x(d.dayStart, a.end), cy, x(d.dayStart, b.start), cy, longGap)
-                }
-            }
+            d.joints.forEach { (a, b) -> c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, joint) }
+            // long breaks (2 h+) as an orange line, to spot the longer naps; clipped at midnight
+            d.longBreaks.forEach { (a, b) -> c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, longGap) }
             d.items.filter { it.isBreast }.forEach { f ->
                 bar.color = when (f.side) {
                     Side.LEFT -> LEFT

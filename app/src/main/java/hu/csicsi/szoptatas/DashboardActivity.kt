@@ -448,7 +448,7 @@ class DashboardActivity : Activity() {
         const val DAY = 24L * 60 * 60 * 1000
         val ACCENT = Color.parseColor("#D6336C")
         val LONG_GAP = Color.parseColor("#E0892E")
-        const val LONG_GAP_MIN = 120L
+        const val LONG_GAP_MIN = Stats.LONG_BREAK_MIN
         val PEE = Color.parseColor("#F2C14E")
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
