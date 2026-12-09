@@ -32,16 +32,16 @@ data class Summary(
             val month = Feeding.entriesSince(ctx, now - 30L * 24 * 60 * 60 * 1000)
             val today = month.filter { it.start >= midnight }
 
-            val feeds = today.filter { Feeding.isFeed(it.title) && !it.title.endsWith(Feeding.RUNNING_MARK) }
+            // side switches and short breaks count as one feed; only "HH:mm-HH:mm" titles have a duration
+            val day = Stats.day(month, midnight)
             return Summary(
-                feeds = feeds.size,
-                // only entries with "HH:mm-HH:mm" in the title have a known duration
-                feedMinutes = feeds.sumOf { e -> Feeding.parsedRange(e)?.let { (it.second - it.first) / 60_000 } ?: 0L },
+                feeds = day.feeds,
+                feedMinutes = day.feedMinutes,
                 wet = today.count { it.title.contains("pisis", ignoreCase = true) },
                 dirty = today.count { it.title.contains("kakis", ignoreCase = true) },
                 formulaMl = today.sumOf { FORMULA.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
                 breastMilkMl = today.sumOf { MILK.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
-                pumpedMl = today.sumOf { Stats.PUMPED.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0 },
+                pumpedMl = day.pumpedMl,
                 vitaminToday = today.any { it.title.contains("vitamin", ignoreCase = true) },
                 lastIbuprofen = month.lastOrNull { it.title.contains("ibuprofen", ignoreCase = true) }?.start,
                 calciumToday = today.count { Meds.CALCIUM.matches(it.title) },

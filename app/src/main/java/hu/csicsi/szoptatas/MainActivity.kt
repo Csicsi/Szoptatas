@@ -217,7 +217,7 @@ class MainActivity : Activity() {
             row(
                 bigButton(L.t("Tápszer", "Säuglingsmilch", "Formula"), FORMULA, R.drawable.ic_bottle) { guarded("Tápszer", 15 * MIN) { askMl("Tápszer") } },
                 bigButton(L.t("Anyatej", "Muttermilch", "Breast milk"), MILK, R.drawable.ic_milk) { guarded("Anyatej", 15 * MIN) { askMl("Anyatej") } },
-                bigButton(L.t("Fejés", "Abpumpen", "Pumped"), PUMP, R.drawable.ic_drop) { guarded("Fejés", 15 * MIN) { askMl("Fejés", leftover = false) } },
+                bigButton(L.t("Pumpa", "Abpumpen", "Pumped"), PUMP, R.drawable.ic_drop) { guarded("Pumpa", 15 * MIN) { askMl("Pumpa", leftover = false) } },
             ),
         ))
 
@@ -439,7 +439,7 @@ class MainActivity : Activity() {
         chip("${L.t("kakis", "Stuhl", "dirty")} ${sum.dirty}")
         if (sum.formulaMl > 0) chip("${L.t("táp", "Säuglingsmilch", "formula")} ${sum.formulaMl} ml")
         if (sum.breastMilkMl > 0) chip("${L.t("anyatej", "Muttermilch", "breast milk")} ${sum.breastMilkMl} ml")
-        if (sum.pumpedMl > 0) chip("${L.t("fejés", "abgepumpt", "pumped")} ${sum.pumpedMl} ml")
+        if (sum.pumpedMl > 0) chip("${L.t("pumpa", "abgepumpt", "pumped")} ${sum.pumpedMl} ml")
         sum.lastWeight?.let { chip("$it g") }
 
         btnVitamin.text = if (sum.vitaminToday) L.t("D-vitamin ma kész", "Vitamin D heute erledigt", "Vitamin D done today") else L.t("D-vitamin", "Vitamin D", "Vitamin D")
@@ -1074,7 +1074,7 @@ class MainActivity : Activity() {
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
-        val PUMP = Color.parseColor("#8E4E9E")
+        val PUMP = Color.parseColor("#6E8B3D")
         val PILL = Color.parseColor("#6B5CA5")
         val CALCIUM = Color.parseColor("#3E8C82")
         val MAGNESIUM = Color.parseColor("#4F6FA8")

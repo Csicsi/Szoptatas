@@ -16,11 +16,33 @@ data class DayStats(
 
 data class WeightPoint(val time: Long, val grams: Int)
 
-/** One feeding on the timeline: breastfeed segment (side may be null) or a bottle mark. */
+/** One entry on the timeline: breastfeed segment (side may be null), a bottle mark or a pumping mark. */
 data class TimelineItem(
     val start: Long, val end: Long, val side: Side?, val bottle: String?, val running: Boolean,
     val hasLength: Boolean = true, // false: hand-written feed with a single time
-)
+    val pumpMl: Int? = null,
+) {
+    val isPump get() = pumpMl != null
+    val isBreast get() = bottle == null && pumpMl == null
+    val minutes get() = (end - start) / 60_000
+}
+
+/**
+ * One feeding as the baby experiences it: breastfeed segments and bottles that follow each
+ * other with at most [Stats.SESSION_JOIN_MIN] minutes in between (side switch, burping,
+ * top-up bottle). Pumping is never part of a session.
+ */
+data class FeedSession(val items: List<TimelineItem>) {
+    val start get() = items.first().start
+    val end get() = items.maxOf { it.end }
+    val running get() = items.any { it.running }
+    private val breast get() = items.filter { it.isBreast }
+    /** Counts as a breastfeed once at least one segment is finished. */
+    val isBreastfeed get() = breast.any { !it.running }
+    /** Minutes actually at the breast; pauses inside the session are not counted. */
+    val breastMinutes get() = breast.filter { !it.running && it.hasLength }.sumOf { it.minutes }
+    val hasKnownLength get() = breast.any { !it.running && it.hasLength }
+}
 
 data class TimelineDay(val dayStart: Long, val items: List<TimelineItem>)
 
@@ -29,7 +51,13 @@ object Stats {
     val FORMULA = Regex("""(?i)(tápszer|táp)\D{0,3}(\d+)\s*ml""")
     val MILK = Regex("""(?i)(anyatej|tej)\D{0,3}(\d+)\s*ml""")
     val WEIGHT = Regex("""(?i)^(súly\s*)?(\d{4,5})\s*(g|gr)\b""")
-    val PUMPED = Regex("""(?i)fejés\D{0,3}(\d+)\s*ml""")
+    // "Pumpa" since Dec 2026, "Fejés" before; both are read
+    val PUMPED = Regex("""(?i)(pumpa|pumpál\w*|fejés)\D{0,3}(\d+)\s*ml""")
+
+    fun pumpedMl(title: String): Int? = PUMPED.find(title)?.groupValues?.get(2)?.toIntOrNull()
+
+    /** Breaks up to this long (side switch, burping) keep segments in one feeding. */
+    const val SESSION_JOIN_MIN = 30L
 
     private const val DAY = 24L * 60 * 60 * 1000
 
@@ -41,27 +69,57 @@ object Stats {
 
     fun isFinishedFeed(e: Entry) = Feeding.isFeed(e.title) && !e.title.endsWith(Feeding.RUNNING_MARK)
 
-    fun day(entries: List<Entry>, dayStart: Long): DayStats {
+    /**
+     * [sessions] should be built from more than this day's entries, so a feed that started
+     * before midnight is not counted again on the next day.
+     */
+    fun day(entries: List<Entry>, dayStart: Long, sessions: List<FeedSession> = sessionsOf(entries)): DayStats {
         val d = entries.filter { it.start >= dayStart && it.start < dayStart + DAY }
-        val feeds = d.filter { isFinishedFeed(it) }
+        val feeds = sessions.filter { it.isBreastfeed && it.start >= dayStart && it.start < dayStart + DAY }
         return DayStats(
             dayStart = dayStart,
             feeds = feeds.size,
-            feedMinutes = feeds.sumOf { e -> Feeding.parsedRange(e)?.let { (it.second - it.first) / 60_000 } ?: 0L },
+            feedMinutes = feeds.sumOf { it.breastMinutes },
             wet = d.count { it.title.contains("pisis", ignoreCase = true) },
             dirty = d.count { it.title.contains("kakis", ignoreCase = true) },
             formulaMl = d.sumOf { FORMULA.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
             breastMilkMl = d.sumOf { MILK.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
-            pumpedMl = d.sumOf { PUMPED.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0 },
+            pumpedMl = d.sumOf { pumpedMl(it.title) ?: 0 },
         )
     }
+
+    /** Feeds and bottles grouped into sessions, oldest first. Pumping is left out. */
+    fun sessions(items: List<TimelineItem>): List<FeedSession> {
+        val out = mutableListOf<MutableList<TimelineItem>>()
+        var end = 0L // end of the session being built
+        items.filter { !it.isPump }.sortedBy { it.start }.forEach { item ->
+            if (out.isNotEmpty() && item.start - end <= SESSION_JOIN_MIN * 60_000) {
+                out.last() += item
+                end = maxOf(end, item.end)
+            } else {
+                out += mutableListOf(item)
+                end = item.end
+            }
+        }
+        return out.map { FeedSession(it) }
+    }
+
+    fun sessionsOf(entries: List<Entry>): List<FeedSession> {
+        val now = System.currentTimeMillis()
+        return sessions(entries.mapNotNull { toItem(it, now) })
+    }
+
+    /** Breaks between sessions (end of one to start of the next), in minutes. */
+    fun breaks(sessions: List<FeedSession>): List<Long> =
+        sessions.zipWithNext { a, b -> (b.start - a.end) / 60_000 }.filter { it > 0 }
 
     /** Last [days] days including today, oldest first. */
     fun lastDays(ctx: Context, days: Int): List<DayStats> {
         val today = startOfDay(System.currentTimeMillis())
         val from = today - (days - 1) * DAY
-        val entries = Feeding.entriesSince(ctx, from)
-        return (0 until days).map { day(entries, from + it * DAY) }
+        val entries = Feeding.entriesSince(ctx, from - DAY)
+        val sessions = sessionsOf(entries)
+        return (0 until days).map { day(entries, from + it * DAY, sessions) }
     }
 
     fun weights(ctx: Context, since: Long): List<WeightPoint> =
@@ -69,34 +127,36 @@ object Stats {
             WEIGHT.find(e.title.trim())?.groupValues?.get(2)?.toIntOrNull()?.let { WeightPoint(e.start, it) }
         }
 
-    /** Gaps between feeding starts (breast and bottle) within the last 24 h, in minutes. */
-    fun feedGaps(ctx: Context): List<Long> {
+    /** Feeding sessions (breast and bottle) that started in the last 24 h, oldest first. */
+    fun last24h(ctx: Context): List<FeedSession> {
         val now = System.currentTimeMillis()
-        val starts = Feeding.entriesSince(ctx, now - 2 * DAY)
-            .filter { isFinishedFeed(it) || Feeding.isBottle(it.title) }
-            .map { Feeding.parsedRange(it)?.first ?: Feeding.feedEnd(it) }
-            .filter { it >= now - DAY }
-            .sorted()
-        return starts.zipWithNext { a, b -> (b - a) / 60_000 }.filter { it > 0 }
+        return sessionsOf(Feeding.entriesSince(ctx, now - 2 * DAY)).filter { it.start >= now - DAY }
     }
 
-    private fun toItem(e: Entry, now: Long): TimelineItem? = when {
-                e.title.endsWith(Feeding.RUNNING_MARK) ->
-                    TimelineItem(e.start, now, Side.fromTitle(e.title), null, running = true)
-                isFinishedFeed(e) -> {
-                    val r = Feeding.parsedRange(e)
-                    // hand-written entry without a range: show a short tick at its time
-                    val start = r?.first ?: Feeding.feedEnd(e)
-                    TimelineItem(start, r?.second ?: (start + 5 * 60_000), Side.fromTitle(e.title), null, false, hasLength = r != null)
-                }
-                Feeding.isBottle(e.title) -> {
-                    val t = Feeding.feedEnd(e)
-                    TimelineItem(t, t, null, Feeding.bottleLabel(e.title), false)
-                }
-                else -> null
+    private fun toItem(e: Entry, now: Long): TimelineItem? {
+        val pump = pumpedMl(e.title)
+        return when {
+            e.title.endsWith(Feeding.RUNNING_MARK) ->
+                TimelineItem(e.start, now, Side.fromTitle(e.title), null, running = true)
+            isFinishedFeed(e) -> {
+                val r = Feeding.parsedRange(e)
+                // hand-written entry without a range: show a short tick at its time
+                val start = r?.first ?: Feeding.feedEnd(e)
+                TimelineItem(start, r?.second ?: (start + 5 * 60_000), Side.fromTitle(e.title), null, false, hasLength = r != null)
+            }
+            pump != null -> {
+                val t = Feeding.feedEnd(e)
+                TimelineItem(t, t, null, null, false, pumpMl = pump)
+            }
+            Feeding.isBottle(e.title) -> {
+                val t = Feeding.feedEnd(e)
+                TimelineItem(t, t, null, Feeding.bottleLabel(e.title), false)
+            }
+            else -> null
+        }
     }
 
-    /** Feeds and bottles per day for the timeline chart, newest day first. */
+    /** Feeds, bottles and pumping per day for the timeline chart, newest day first. */
     fun timeline(ctx: Context, days: Int): List<TimelineDay> {
         val now = System.currentTimeMillis()
         val today = startOfDay(now)
@@ -108,12 +168,18 @@ object Stats {
         }
     }
 
-    /** Items of one day sorted by start, plus the last item before that day (for the first break). */
-    fun dayDetail(ctx: Context, dayStart: Long): Pair<TimelineItem?, List<TimelineItem>> {
+    /** One day: sessions starting that day, the session before it (for the first break), and pumping. */
+    data class DayDetail(val before: FeedSession?, val sessions: List<FeedSession>, val pumps: List<TimelineItem>)
+
+    fun dayDetail(ctx: Context, dayStart: Long): DayDetail {
         val now = System.currentTimeMillis()
-        val all = Feeding.entriesSince(ctx, dayStart - DAY).mapNotNull { toItem(it, now) }.sortedBy { it.start }
-        val inDay = all.filter { it.start >= dayStart && it.start < dayStart + DAY }
-        val before = all.lastOrNull { it.start < dayStart }
-        return before to inDay
+        val all = Feeding.entriesSince(ctx, dayStart - DAY).mapNotNull { toItem(it, now) }
+        val sessions = sessions(all)
+        fun inDay(t: Long) = t >= dayStart && t < dayStart + DAY
+        return DayDetail(
+            before = sessions.lastOrNull { it.start < dayStart },
+            sessions = sessions.filter { inDay(it.start) },
+            pumps = all.filter { it.isPump && inDay(it.start) }.sortedBy { it.start },
+        )
     }
 }

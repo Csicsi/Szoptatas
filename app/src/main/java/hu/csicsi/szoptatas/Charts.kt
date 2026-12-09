@@ -178,7 +178,7 @@ class WeightChartView(ctx: Context) : View(ctx) {
 
 /**
  * One row per day (newest on top), 0–24 h across. Breastfeeds are bars coloured by side,
- * bottles are dots, so clusters and gaps are visible at a glance.
+ * bottles are dots, pumping small dots under the row, so clusters and gaps are visible at a glance.
  */
 class TimelineView(ctx: Context) : View(ctx) {
     private var days: List<TimelineDay> = emptyList()
@@ -213,6 +213,10 @@ class TimelineView(ctx: Context) : View(ctx) {
         color = Color.parseColor("#E0892E")
         strokeWidth = ctx.dpf(4f)
         strokeCap = Paint.Cap.ROUND
+    }
+    private val joint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#B07A93")
+        strokeWidth = ctx.dpf(2f)
     }
     private val rect = RectF()
     private val fmt = java.text.SimpleDateFormat(L.t("d. EEE", "EE d.", "EEE d"), L.locale)
@@ -261,14 +265,18 @@ class TimelineView(ctx: Context) : View(ctx) {
             rect.set(left, cy - context.dpf(3f), right, cy + context.dpf(3f))
             c.drawRoundRect(rect, context.dpf(3f), context.dpf(3f), track)
 
+            // one feeding (side switch, burping): thin line between its parts
+            val sessions = Stats.sessions(d.items)
+            sessions.forEach { sess ->
+                if (sess.items.size > 1) c.drawLine(x(d.dayStart, sess.start), cy, x(d.dayStart, sess.end), cy, joint)
+            }
             // long breaks (2 h+) as an orange line, to spot the longer naps
-            val sorted = d.items.sortedBy { it.start }
-            sorted.zipWithNext { a, b ->
+            sessions.zipWithNext { a, b ->
                 if (b.start - a.end >= DashboardActivity.LONG_GAP_MIN * 60_000L) {
                     c.drawLine(x(d.dayStart, a.end), cy, x(d.dayStart, b.start), cy, longGap)
                 }
             }
-            d.items.filter { it.bottle == null }.forEach { f ->
+            d.items.filter { it.isBreast }.forEach { f ->
                 bar.color = when (f.side) {
                     Side.LEFT -> LEFT
                     Side.RIGHT -> RIGHT
@@ -287,6 +295,12 @@ class TimelineView(ctx: Context) : View(ctx) {
                 c.drawCircle(bx, cy, context.dpf(5f), bar)
                 c.drawCircle(bx, cy, context.dpf(5f), ring)
             }
+            // pumping is not a feed: small mark under the row
+            d.items.filter { it.isPump }.forEach { p ->
+                bar.color = PUMP
+                val px = x(d.dayStart, p.start)
+                c.drawCircle(px, cy + context.dpf(8f), context.dpf(3f), bar)
+            }
         }
     }
 
@@ -296,5 +310,6 @@ class TimelineView(ctx: Context) : View(ctx) {
         val UNKNOWN = Color.parseColor("#B07A93")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#E8A0BC")
+        val PUMP = Color.parseColor("#6E8B3D")
     }
 }

@@ -100,15 +100,21 @@ class DashboardActivity : Activity() {
                 TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
             ),
             legend(TimelineView.FORMULA to L.t("tápszer (üveg)", "Säuglingsmilch (Flasche)", "formula (bottle)"), TimelineView.MILK to L.t("anyatej (üveg)", "Muttermilch (Flasche)", "breast milk (bottle)")),
-            legend(LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h")),
+            legend(PUMP to L.t("pumpa", "abgepumpt", "pumped"), LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h")),
         ))
 
         dayDetailCard()
 
-        val gaps = Stats.feedGaps(this)
+        val recent = Stats.last24h(this)
+        val gaps = Stats.breaks(recent)
         val gapText = if (gaps.isEmpty()) L.t("Az elmúlt 24 órában nincs elég adat.", "Zu wenig Daten in den letzten 24 Std.", "Not enough data in the last 24 h.") else {
-            L.t("Elmúlt 24 óra", "Letzte 24 Std", "Last 24 h") + ": ${gaps.size + 1} " + L.t("etetés (szopi + üveg)", "Mahlzeiten (Brust + Flasche)", "feeds (breast + bottle)") + " · " + L.t("átlagos szünet", "Pause im Schnitt", "average break") + " ${hm(gaps.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gaps.max())}"
+            L.t("Elmúlt 24 óra", "Letzte 24 Std", "Last 24 h") + ": ${recent.size} " + L.t("etetés (szopi + üveg)", "Mahlzeiten (Brust + Flasche)", "feeds (breast + bottle)") + " · " + L.t("átlagos szünet", "Pause im Schnitt", "average break") + " ${hm(gaps.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gaps.max())}"
         }
+        val joinText = L.t(
+            "Oldalváltás, böfi és ${Stats.SESSION_JOIN_MIN} percnél rövidebb szünet egy etetésnek számít; a szünet az etetés végétől a következő kezdetéig tart.",
+            "Seitenwechsel, Bäuerchen und Pausen unter ${Stats.SESSION_JOIN_MIN} Min zählen als eine Mahlzeit; Pause = Ende einer Mahlzeit bis Beginn der nächsten.",
+            "Side switches, burping and breaks under ${Stats.SESSION_JOIN_MIN} min count as one feed; a break runs from the end of one feed to the start of the next.",
+        )
         content.addView(card(
             L.t("Szopi naponta", "Stillen pro Tag", "Breastfeeds per day"),
             BarChartView(this).apply { set(labels, listOf(ACCENT to stats.map { it.feeds.toFloat() })) },
@@ -117,6 +123,7 @@ class DashboardActivity : Activity() {
                 else L.t("Átlagosan", "Im Schnitt", "On average") + " ${d.map { it.feedMinutes }.average().roundToInt()} " + L.t("perc szopi naponta", "Min Stillen pro Tag", "min breastfeeding per day")
             }),
             note(gapText),
+            note(joinText),
         ))
 
         content.addView(card(
@@ -150,7 +157,7 @@ class DashboardActivity : Activity() {
 
         if (stats.any { it.pumpedMl > 0 }) {
             content.addView(card(
-                L.t("Fejés (ml)", "Abgepumpt (ml)", "Pumped (ml)"),
+                L.t("Pumpa (ml)", "Abgepumpt (ml)", "Pumped (ml)"),
                 BarChartView(this).apply {
                     set(labels, listOf(PUMP to stats.map { it.pumpedMl.toFloat() }))
                 },
@@ -162,7 +169,7 @@ class DashboardActivity : Activity() {
     /** One day as a list: each feed with its minutes, and the break before the next one. */
     private fun dayDetailCard() {
         val today = Stats.startOfDay(System.currentTimeMillis())
-        val (before, items) = Stats.dayDetail(this, selectedDay)
+        val (before, sessions, pumps) = Stats.dayDetail(this, selectedDay)
         val dayName = SimpleDateFormat(L.t("MMM d. EEEE", "EEEE, d. MMM", "EEEE, MMM d"), L.locale).format(Date(selectedDay)) +
             if (selectedDay == today) " (" + L.t("ma", "heute", "today") + ")" else ""
 
@@ -181,29 +188,44 @@ class DashboardActivity : Activity() {
             })
         }
 
-        val feeds = items.filter { it.bottle == null }
-        val known = feeds.filter { it.hasLength }
-        val totalMin = known.sumOf { (it.end - it.start) / 60_000 }
+        val breastfeeds = sessions.filter { it.isBreastfeed }
+        val known = breastfeeds.filter { it.hasKnownLength }
+        val totalMin = known.sumOf { it.breastMinutes }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         val gapsMin = mutableListOf<Long>()
+        // sessions and pumping in time order; pumping does not break or end a pause
+        val rows = (sessions.map { it.start to it } + pumps.map { it.start to it }).sortedBy { it.first }.map { it.second }
         var prev = before
-        items.forEach { item ->
-            prev?.let { p ->
-                val gap = (item.start - p.end) / 60_000
-                if (gap > 0) {
-                    gapsMin += gap
-                    list.addView(gapRow(gap))
+        rows.forEach { row ->
+            when (row) {
+                is TimelineItem -> list.addView(itemRow(row))
+                is FeedSession -> {
+                    prev?.let { p ->
+                        val gap = (row.start - p.end) / 60_000
+                        if (gap > 0) {
+                            gapsMin += gap
+                            list.addView(gapRow(gap))
+                        }
+                    }
+                    if (row.items.size > 1 && row.isBreastfeed) list.addView(sessionHeader(row))
+                    row.items.forEachIndexed { i, item ->
+                        if (i > 0) {
+                            val pause = (item.start - row.items.take(i).maxOf { it.end }) / 60_000
+                            if (pause > 0) list.addView(innerPauseRow(pause))
+                        }
+                        list.addView(itemRow(item, indent = row.items.size > 1 && row.isBreastfeed))
+                    }
+                    prev = row
                 }
             }
-            list.addView(itemRow(item))
-            prev = item
         }
-        if (items.isEmpty()) list.addView(note(L.t("Erre a napra nincs etetés rögzítve.", "Für diesen Tag ist nichts eingetragen.", "Nothing logged for this day.")))
+        if (rows.isEmpty()) list.addView(note(L.t("Erre a napra nincs etetés rögzítve.", "Für diesen Tag ist nichts eingetragen.", "Nothing logged for this day.")))
 
         val head = buildList {
-            add("${feeds.size} " + L.t("szopi", "× Stillen", "breastfeeds") + if (known.isNotEmpty()) " · ${hm(totalMin)} " + L.t("összesen", "gesamt", "total") + " · " + L.t("átlag", "Schnitt", "avg") + " ${hm(totalMin / known.size)}" else "")
-            val bottles = items.count { it.bottle != null }
+            add("${breastfeeds.size} " + L.t("szopi", "× Stillen", "breastfeeds") + if (known.isNotEmpty()) " · ${hm(totalMin)} " + L.t("összesen", "gesamt", "total") + " · " + L.t("átlag", "Schnitt", "avg") + " ${hm(totalMin / known.size)}" else "")
+            val bottles = sessions.sumOf { s -> s.items.count { it.bottle != null } }
             if (bottles > 0) add("$bottles " + L.t("üveg", "Flaschen", "bottles"))
+            if (pumps.isNotEmpty()) add(L.t("pumpa", "abgepumpt", "pumped") + " ${pumps.size}× · ${pumps.sumOf { it.pumpMl ?: 0 }} ml")
             val longGaps = gapsMin.count { it >= LONG_GAP_MIN }
             if (longGaps > 0) add("$longGaps " + L.t("hosszú szünet (2 ó+)", "lange Pausen (2 Std+)", "long breaks (2 h+)") + " · " + L.t("összesen", "gesamt", "total") + " ${hm(gapsMin.filter { it >= LONG_GAP_MIN }.sum())}")
             if (gapsMin.isNotEmpty()) add(L.t("átlag szünet", "Pause im Schnitt", "average break") + " ${hm(gapsMin.average().roundToInt().toLong())} · " + L.t("leghosszabb", "längste", "longest") + " ${hm(gapsMin.max())}")
@@ -212,36 +234,38 @@ class DashboardActivity : Activity() {
         content.addView(card(L.t("Nap részletei", "Tagesdetails", "Day details"), nav, note(head), list))
     }
 
-    private fun itemRow(item: TimelineItem): View {
+    private fun itemRow(item: TimelineItem, indent: Boolean = false): View {
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         val mins = (item.end - item.start) / 60_000
         val color = when {
+            item.isPump -> PUMP
             item.bottle != null -> if (item.bottle.startsWith("táp")) TimelineView.FORMULA else TimelineView.MILK
             item.side == Side.LEFT -> TimelineView.LEFT
             item.side == Side.RIGHT -> TimelineView.RIGHT
             else -> TimelineView.UNKNOWN
         }
         val time = when {
-            item.bottle != null || !item.hasLength -> fmt.format(Date(item.start))
+            item.bottle != null || item.isPump || !item.hasLength -> fmt.format(Date(item.start))
             item.running -> "${fmt.format(Date(item.start))}–" + L.t("most", "jetzt", "now")
             else -> "${fmt.format(Date(item.start))}–${fmt.format(Date(item.end))}"
         }
         val what = when {
+            item.isPump -> L.entry("Pumpa ${item.pumpMl} ml")
             item.bottle != null -> L.entry("${item.bottle} (üveg)")
             !item.hasLength -> "${item.side?.let { L.side(it) } ?: L.t("szopi", "Stillen", "breastfeed")} · ? " + L.t("p", "Min", "min")
             else -> "${item.side?.let { L.side(it) } ?: L.t("szopi", "Stillen", "breastfeed")} · ${hm(mins)}" + if (item.running) " (" + L.t("fut", "läuft", "running") + ")" else ""
         }
         // bar length: 60 min = full width, so long feeds stand out
-        val frac = if (item.bottle != null || !item.hasLength) 0f else (mins / 60f).coerceIn(0.04f, 1f)
+        val frac = if (!item.isBreast || !item.hasLength) 0f else (mins / 60f).coerceIn(0.04f, 1f)
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(if (indent) dp(8) else 0, dp(4), 0, dp(4))
             addView(TextView(this@DashboardActivity).apply {
                 text = time
                 textSize = 14f
                 setTextColor(getColor(R.color.text))
-            }, LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(dp(if (indent) 88 else 96), LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(LinearLayout(this@DashboardActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@DashboardActivity).apply {
@@ -264,6 +288,26 @@ class DashboardActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
+    }
+
+    /** Title line of a feed made of several parts: "1 etetés · 30 p szopi". */
+    private fun sessionHeader(session: FeedSession): View = TextView(this).apply {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val until = if (session.running) L.t("most", "jetzt", "now") else fmt.format(Date(session.end))
+        text = "${fmt.format(Date(session.start))}–$until · " + L.t("egy etetés", "eine Mahlzeit", "one feed") +
+            if (session.hasKnownLength) " · ${hm(session.breastMinutes)} " + L.t("szopi", "Stillen", "at the breast") else ""
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(getColor(R.color.text))
+        setPadding(0, dp(6), 0, dp(2))
+    }
+
+    /** Short pause inside one feed (side switch, burping); not counted as a break. */
+    private fun innerPauseRow(minutes: Long): View = TextView(this).apply {
+        text = L.t("csere / böfi", "Wechsel / Bäuerchen", "switch / burp") + " ${hm(minutes)}"
+        textSize = 12f
+        setTextColor(getColor(R.color.muted))
+        setPadding(dp(96), 0, 0, 0)
     }
 
     /** Breaks of 2 h+ are marked orange: a rough way to spot the longer naps. */
@@ -409,6 +453,6 @@ class DashboardActivity : Activity() {
         val POO = Color.parseColor("#8B5E3C")
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
-        val PUMP = Color.parseColor("#8E4E9E")
+        val PUMP = Color.parseColor("#6E8B3D")
     }
 }
