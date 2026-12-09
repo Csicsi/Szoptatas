@@ -1,0 +1,20 @@
+name: Check branch build
+
+# Compile-only check for work branches; no release, no Play upload.
+on:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build debug APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug :wear:assembleDebug
