@@ -109,6 +109,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 30_000)
         Updates.check(this, manual = false) { showBanner(it, canUndo = false) }
+        Changelog.showIfNew(this)
     }
 
     override fun onPause() {

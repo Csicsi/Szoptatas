@@ -1,0 +1,54 @@
+package hu.csicsi.szoptatas
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+
+/**
+ * "Újdonságok" popup after an update. Add a new entry at the end with the next
+ * id; ids are our own counter (CI build numbers aren't known when writing them).
+ */
+object Changelog {
+    private const val KEY_SEEN = "changelog_seen"
+
+    private class Item(val id: Int, val hu: String, val de: String, val en: String)
+
+    private val ITEMS = listOf(
+        Item(
+            1,
+            "• Hangparancs (teszt): mikrofon gomb fent. Pl. „bal”, „jobb”, „stop”, „csere”, „pisis pelus”, „kakis”, „tápszer 60”. A menüben kikapcsolható.\n" +
+                "• Ikon hosszú nyomása → Hangparancs\n" +
+                "• Ez az ablak: frissítés után megmutatja, mi új",
+            "• Sprachbefehl (Test): Mikrofon-Knopf oben. Ungarisch, z. B. „bal”, „jobb”, „stop”, „pisis pelus”. Im Menü abschaltbar.\n" +
+                "• Langes Drücken aufs Icon → Sprachbefehl\n" +
+                "• Dieses Fenster: zeigt nach Updates, was neu ist",
+            "• Voice command (test): mic button at the top. Hungarian, e.g. „bal”, „jobb”, „stop”, „pisis pelus”. Can be turned off in the menu.\n" +
+                "• Long-press the app icon → voice command\n" +
+                "• This window: shows what's new after updates",
+        ),
+    )
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)
+
+    /** Shows unseen entries once. Fresh installs start with everything marked as seen. */
+    fun showIfNew(activity: Activity) {
+        val p = prefs(activity)
+        val latest = ITEMS.last().id
+        val seen = if (p.contains(KEY_SEEN)) p.getInt(KEY_SEEN, 0) else if (isFreshInstall(activity)) latest else 0
+        val fresh = ITEMS.filter { it.id > seen }
+        p.edit().putInt(KEY_SEEN, latest).apply()
+        if (fresh.isEmpty()) return
+        AlertDialog.Builder(activity)
+            .setTitle(L.t("Újdonságok", "Neu in dieser Version", "What's new") + " · ${Updates.versionName(activity)}")
+            .setMessage(fresh.joinToString("\n\n") { L.t(it.hu, it.de, it.en) })
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun isFreshInstall(ctx: Context): Boolean = try {
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        info.firstInstallTime == info.lastUpdateTime
+    } catch (e: Exception) {
+        true
+    }
+}
