@@ -18,3 +18,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug :wear:assembleDebug
+      - name: tmp inspect
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -iE "function|metadata" || true
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump xmltree --file AndroidManifest.xml app/build/outputs/apk/debug/app-debug.apk | grep -iE "appfunction|NoelAppFunction|sdkVersion" | head
+          unzip -p app/build/outputs/apk/debug/app-debug.apk assets/noel_app_function_service.xml | head -c 1500
