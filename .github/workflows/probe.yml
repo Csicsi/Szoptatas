@@ -1,0 +1,15 @@
+name: Probe versions
+on:
+  push:
+    branches: [gemini-appfunctions]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          m() { curl -s "$1" | grep -oE '<(latest|release|version)>[^<]+' | tail -${2:-8} | tr '\n' ' '; echo; }
+          echo "AGP:"; m https://dl.google.com/android/maven2/com/android/tools/build/gradle/maven-metadata.xml 25
+          echo "KSP:"; m https://repo1.maven.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/maven-metadata.xml 12
+          echo "APPFN:"; m https://dl.google.com/android/maven2/androidx/appfunctions/appfunctions/maven-metadata.xml 6
+          echo "GRADLE:"; curl -s https://services.gradle.org/versions/current | head -c 300; echo
+          ls $ANDROID_HOME/platforms; $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "platforms;android-3[6-9]" | head
