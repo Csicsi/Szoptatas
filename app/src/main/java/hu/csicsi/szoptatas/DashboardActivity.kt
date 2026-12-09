@@ -115,32 +115,33 @@ class DashboardActivity : Activity() {
             "Seitenwechsel, Bäuerchen und Pausen unter ${Stats.SESSION_JOIN_MIN} Min zählen als eine Mahlzeit; Pause = Ende einer Mahlzeit bis Beginn der nächsten.",
             "Side switches, burping and breaks under ${Stats.SESSION_JOIN_MIN} min count as one feed; a break runs from the end of one feed to the start of the next.",
         )
-        val topUps = stats.sumOf { it.topUps }
         content.addView(card(
             L.t("Etetések naponta", "Mahlzeiten pro Tag", "Feeds per day"),
             BarChartView(this).apply {
                 set(
                     labels,
                     listOf(
-                        ACCENT to stats.map { it.feeds.toFloat() },
+                        ACCENT to stats.map { (it.feeds - it.topUps).toFloat() },
+                        MIXED to stats.map { it.topUps.toFloat() },
                         FORMULA to stats.map { it.formulaFeeds.toFloat() },
                         TimelineView.MILK to stats.map { it.milkFeeds.toFloat() },
                     ),
-                    segmentText = listOf(Color.WHITE, Color.WHITE, Color.parseColor("#4A1F31")),
+                    segmentText = listOf(Color.WHITE, Color.WHITE, Color.WHITE, Color.parseColor("#4A1F31")),
                 )
             },
             legend(
-                ACCENT to L.t("szopi", "Stillen", "breast"),
-                FORMULA to L.t("csak tápszer", "nur Säuglingsmilch", "formula only"),
+                ACCENT to L.t("csak szopi", "nur Stillen", "breast only"),
+                MIXED to L.t("szopi + üveg", "Stillen + Flasche", "breast + bottle"),
             ),
             legend(
+                FORMULA to L.t("csak tápszer", "nur Säuglingsmilch", "formula only"),
                 TimelineView.MILK to L.t("csak anyatej üvegből", "nur Muttermilch (Flasche)", "breast milk bottle only"),
             ),
-            note(L.t("Felül az összes etetés. ", "Oben: alle Mahlzeiten. ", "Top: all feeds. ") + if (topUps > 0) L.t(
-                "Szopi utáni pótlás üvegből a szopiba számít ($topUps× ebben az időszakban).",
-                "Zufüttern nach dem Stillen zählt zum Stillen ($topUps× in diesem Zeitraum).",
-                "A bottle top-up after breastfeeding counts with the breastfeed ($topUps× in this period).",
-            ) else ""),
+            note(L.t(
+                "Felül az összes etetés. Szopi és üveg ${Stats.SESSION_JOIN_MIN} percen belül egy vegyes etetés.",
+                "Oben: alle Mahlzeiten. Stillen und Flasche innerhalb von ${Stats.SESSION_JOIN_MIN} Min = eine gemischte Mahlzeit.",
+                "Top: all feeds. Breast and bottle within ${Stats.SESSION_JOIN_MIN} min = one mixed feed.",
+            )),
             note(stats.filter { it.feedMinutes > 0 }.let { d ->
                 if (d.isEmpty()) L.t("Időtartam: nincs -tól-ig adat.", "Dauer: keine Von-bis-Daten.", "Duration: no from–to data.")
                 else L.t("Átlagosan", "Im Schnitt", "On average") + " ${d.map { it.feedMinutes }.average().roundToInt()} " + L.t("perc szopi naponta", "Min Stillen pro Tag", "min breastfeeding per day")
@@ -477,5 +478,6 @@ class DashboardActivity : Activity() {
         val FORMULA = Color.parseColor("#3D7EA6")
         val MILK = Color.parseColor("#C2577D")
         val PUMP = Color.parseColor("#6E8B3D")
+        val MIXED = Color.parseColor("#7B5BA6")
     }
 }
