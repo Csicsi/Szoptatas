@@ -115,9 +115,32 @@ class DashboardActivity : Activity() {
             "Seitenwechsel, Bäuerchen und Pausen unter ${Stats.SESSION_JOIN_MIN} Min zählen als eine Mahlzeit; Pause = Ende einer Mahlzeit bis Beginn der nächsten.",
             "Side switches, burping and breaks under ${Stats.SESSION_JOIN_MIN} min count as one feed; a break runs from the end of one feed to the start of the next.",
         )
+        val topUps = stats.sumOf { it.topUps }
         content.addView(card(
-            L.t("Szopi naponta", "Stillen pro Tag", "Breastfeeds per day"),
-            BarChartView(this).apply { set(labels, listOf(ACCENT to stats.map { it.feeds.toFloat() })) },
+            L.t("Etetések naponta", "Mahlzeiten pro Tag", "Feeds per day"),
+            BarChartView(this).apply {
+                set(
+                    labels,
+                    listOf(
+                        ACCENT to stats.map { it.feeds.toFloat() },
+                        FORMULA to stats.map { it.formulaFeeds.toFloat() },
+                        TimelineView.MILK to stats.map { it.milkFeeds.toFloat() },
+                    ),
+                    segmentText = listOf(Color.WHITE, Color.WHITE, Color.parseColor("#4A1F31")),
+                )
+            },
+            legend(
+                ACCENT to L.t("szopi", "Stillen", "breast"),
+                FORMULA to L.t("csak tápszer", "nur Säuglingsmilch", "formula only"),
+            ),
+            legend(
+                TimelineView.MILK to L.t("csak anyatej üvegből", "nur Muttermilch (Flasche)", "breast milk bottle only"),
+            ),
+            note(L.t("Felül az összes etetés. ", "Oben: alle Mahlzeiten. ", "Top: all feeds. ") + if (topUps > 0) L.t(
+                "Szopi utáni pótlás üvegből a szopiba számít ($topUps× ebben az időszakban).",
+                "Zufüttern nach dem Stillen zählt zum Stillen ($topUps× in diesem Zeitraum).",
+                "A bottle top-up after breastfeeding counts with the breastfeed ($topUps× in this period).",
+            ) else ""),
             note(stats.filter { it.feedMinutes > 0 }.let { d ->
                 if (d.isEmpty()) L.t("Időtartam: nincs -tól-ig adat.", "Dauer: keine Von-bis-Daten.", "Duration: no from–to data.")
                 else L.t("Átlagosan", "Im Schnitt", "On average") + " ${d.map { it.feedMinutes }.average().roundToInt()} " + L.t("perc szopi naponta", "Min Stillen pro Tag", "min breastfeeding per day")

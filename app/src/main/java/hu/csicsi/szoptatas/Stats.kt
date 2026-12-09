@@ -12,6 +12,11 @@ data class DayStats(
     val formulaMl: Int,
     val breastMilkMl: Int,
     val pumpedMl: Int,
+    /** Breastfeeds that got a bottle top-up in the same session (already in [feeds]). */
+    val topUps: Int = 0,
+    /** Bottle-only feeds, by what was in the first bottle. */
+    val formulaFeeds: Int = 0,
+    val milkFeeds: Int = 0,
 )
 
 data class WeightPoint(val time: Long, val grams: Int)
@@ -42,6 +47,9 @@ data class FeedSession(val items: List<TimelineItem>) {
     /** Minutes actually at the breast; pauses inside the session are not counted. */
     val breastMinutes get() = breast.filter { !it.running && it.hasLength }.sumOf { it.minutes }
     val hasKnownLength get() = breast.any { !it.running && it.hasLength }
+    val bottles get() = items.filter { it.bottle != null }
+    /** Only bottles, no breast: kind of the first bottle ("tápszer" / "anyatej"). */
+    val bottleOnlyKind get() = if (breast.isEmpty()) bottles.firstOrNull()?.bottle?.substringBefore(" ") else null
 }
 
 /** [joints]: multi-part feeds, [longBreaks]: 2 h+ breaks; both as start–end, may cross midnight. */
@@ -84,7 +92,8 @@ object Stats {
      */
     fun day(entries: List<Entry>, dayStart: Long, sessions: List<FeedSession> = sessionsOf(entries)): DayStats {
         val d = entries.filter { it.start >= dayStart && it.start < dayStart + DAY }
-        val feeds = sessions.filter { it.isBreastfeed && it.start >= dayStart && it.start < dayStart + DAY }
+        val inDay = sessions.filter { it.start >= dayStart && it.start < dayStart + DAY }
+        val feeds = inDay.filter { it.isBreastfeed }
         return DayStats(
             dayStart = dayStart,
             feeds = feeds.size,
@@ -94,6 +103,9 @@ object Stats {
             formulaMl = d.sumOf { FORMULA.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
             breastMilkMl = d.sumOf { MILK.find(it.title)?.groupValues?.get(2)?.toIntOrNull() ?: 0 },
             pumpedMl = d.sumOf { pumpedMl(it.title) ?: 0 },
+            topUps = feeds.count { it.bottles.isNotEmpty() },
+            formulaFeeds = inDay.count { it.bottleOnlyKind == "tápszer" },
+            milkFeeds = inDay.count { it.bottleOnlyKind == "anyatej" },
         )
     }
 
