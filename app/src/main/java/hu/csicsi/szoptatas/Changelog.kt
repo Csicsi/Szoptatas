@@ -26,6 +26,12 @@ object Changelog {
                 "• Long-press the app icon → voice command\n" +
                 "• This window: shows what's new after updates",
         ),
+        Item(
+            2,
+            "• Fembion és Mambiotic gomb (Anya), naponta egyszer, emlékeztetővel. Időpont a menüben.",
+            "• Fembion- und Mambiotic-Knopf (Mama), einmal täglich, mit Erinnerung. Uhrzeit im Menü.",
+            "• Fembion and Mambiotic buttons (Mother), once a day, with reminder. Time in the menu.",
+        ),
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)

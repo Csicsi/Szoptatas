@@ -30,6 +30,8 @@ class Med(
         "ca" -> L.t("Kalcium", "Calcium", "Calcium")
         "d" -> L.t("D-vitamin", "Vitamin D", "Vitamin D")
         "b6" -> L.t("B6-vitamin", "Vitamin B6", "Vitamin B6")
+        "fb" -> "Fembion"
+        "mb" -> "Mambiotic"
         else -> L.t("Magnézium", "Magnesium", "Magnesium")
     }
 
@@ -69,7 +71,7 @@ class Med(
 /**
  * Calcium (2 pills, 3× a day) and magnesium (2× a day), not at the same time,
  * vitamin B6 (2 pills, 3× a day, fine together with calcium),
- * plus Noel's daily vitamin D (only reminded, no gap rule).
+ * plus Noel's daily vitamin D and mother's daily Fembion and Mambiotic (only reminded, no gap rule).
  * The default times keep 3 hours between the two; logging one within [MIN_GAP_MS]
  * of the other asks first. Doses are read from the shared calendar, so a dose
  * logged on either phone (or the watch) counts.
@@ -91,7 +93,10 @@ object Meds {
     val VITAMIN_D = Med("d", "D-vitamin (Noel)", "d-vitamin", "10:00", 5)
     // title without "vitamin": the D-vitamin check looks for that word
     val B6 = Med("b6", "B6 2 db", "b6", "08:00,14:00,20:00", 6)
-    val ALL = listOf(CALCIUM, MAGNESIUM, B6, VITAMIN_D)
+    // once a day; titles without "vitamin" for the same reason
+    val FEMBION = Med("fb", "Fembion", "fembion", "09:00", 7)
+    val MAMBIOTIC = Med("mb", "Mambiotic", "mambiotic", "09:00", 8)
+    val ALL = listOf(CALCIUM, MAGNESIUM, B6, VITAMIN_D, FEMBION, MAMBIOTIC)
 
     fun of(code: String?) = ALL.firstOrNull { it.code == code }
 
@@ -267,7 +272,7 @@ object Meds {
     }
 
     private fun channels(nm: NotificationManager) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Kalcium, magnézium, B6, D-vitamin", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Kalcium, magnézium, B6, D-vitamin, Fembion, Mambiotic", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_SILENT, "Vitaminok – néma", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
             enableVibration(false)

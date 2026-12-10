@@ -18,6 +18,8 @@ data class Summary(
     val calciumToday: Int,
     val magnesiumToday: Int,
     val b6Today: Int,
+    val fembionToday: Int,
+    val mambioticToday: Int,
 ) {
     companion object {
         private val FORMULA = Regex("""(?i)(tápszer|táp)\D{0,3}(\d+)\s*ml""")
@@ -48,6 +50,8 @@ data class Summary(
                 calciumToday = today.count { Meds.CALCIUM.matches(it.title) },
                 magnesiumToday = today.count { Meds.MAGNESIUM.matches(it.title) },
                 b6Today = today.count { Meds.B6.matches(it.title) },
+                fembionToday = today.count { Meds.FEMBION.matches(it.title) },
+                mambioticToday = today.count { Meds.MAMBIOTIC.matches(it.title) },
                 lastWeight = month.lastOrNull { WEIGHT.containsMatchIn(it.title.trim()) }
                     ?.let { WEIGHT.find(it.title.trim())?.groupValues?.get(2)?.toIntOrNull() },
             )

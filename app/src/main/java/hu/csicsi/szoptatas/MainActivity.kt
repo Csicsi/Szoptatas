@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var btnCalcium: Button
     private lateinit var btnMagnesium: Button
     private lateinit var btnB6: Button
+    private lateinit var btnFembion: Button
+    private lateinit var btnMambiotic: Button
     private lateinit var feedCard: LinearLayout
     private lateinit var alarmButton: TextView
     private lateinit var alarmButton6: TextView
@@ -246,8 +248,13 @@ class MainActivity : Activity() {
         btnCalcium = bigButton(Meds.CALCIUM.label(), CALCIUM, R.drawable.ic_pill) { takeMed(Meds.CALCIUM) }.apply { maxLines = 2 }
         btnMagnesium = bigButton(Meds.MAGNESIUM.label(), MAGNESIUM, R.drawable.ic_pill) { takeMed(Meds.MAGNESIUM) }.apply { maxLines = 2 }
         btnB6 = bigButton(Meds.B6.label(), B6, R.drawable.ic_pill) { takeMed(Meds.B6) }.apply { maxLines = 2 }
+        btnFembion = bigButton(Meds.FEMBION.label(), FEMBION, R.drawable.ic_pill) { takeMed(Meds.FEMBION) }.apply { maxLines = 2 }
+        btnMambiotic = bigButton(Meds.MAMBIOTIC.label(), MAMBIOTIC, R.drawable.ic_pill) { takeMed(Meds.MAMBIOTIC) }.apply { maxLines = 2 }
         // calcium and B6 side by side: they can be taken together
-        root.addView(card(L.t("Anya", "Mama", "Mother"), row(btnCalcium, btnB6), row(btnMagnesium, btnIbuprofen)))
+        root.addView(card(
+            L.t("Anya", "Mama", "Mother"),
+            row(btnCalcium, btnB6), row(btnMagnesium, btnIbuprofen), row(btnFembion, btnMambiotic),
+        ))
 
         btnVitamin = bigButton(L.t("D-vitamin", "Vitamin D", "Vitamin D"), VITAMIN, R.drawable.ic_sun) {
             guarded("vitamin", sinceMidnight = true, contains = true) {
@@ -469,6 +476,8 @@ class MainActivity : Activity() {
         calciumToday = sum.calciumToday
         magnesiumToday = sum.magnesiumToday
         b6Today = sum.b6Today
+        fembionToday = sum.fembionToday
+        mambioticToday = sum.mambioticToday
         updateMeds()
 
 
@@ -511,6 +520,8 @@ class MainActivity : Activity() {
         menu.menu.add(0, 9, 3, "${Meds.CALCIUM.label()}: ${Meds.CALCIUM.timesText(this)}")
         menu.menu.add(0, 10, 3, "${Meds.MAGNESIUM.label()}: ${Meds.MAGNESIUM.timesText(this)}")
         menu.menu.add(0, 14, 3, "${Meds.B6.label()}: ${Meds.B6.timesText(this)}")
+        menu.menu.add(0, 16, 3, "${Meds.FEMBION.label()}: ${Meds.FEMBION.timesText(this)}")
+        menu.menu.add(0, 17, 3, "${Meds.MAMBIOTIC.label()}: ${Meds.MAMBIOTIC.timesText(this)}")
         menu.menu.add(0, 12, 3, "${Meds.VITAMIN_D.label()}: ${Meds.VITAMIN_D.timesText(this)}")
         menu.menu.add(0, 13, 3, L.t("Emlékeztető kipróbálása (10 mp)", "Erinnerung testen (10 s)", "Test reminder (10 s)"))
         menu.menu.add(0, 4, 3, L.t("Naptár beállítása", "Kalender wählen", "Choose calendar"))
@@ -544,6 +555,8 @@ class MainActivity : Activity() {
                 10 -> editMedTimes(Meds.MAGNESIUM)
                 14 -> editMedTimes(Meds.B6)
                 12 -> editMedTimes(Meds.VITAMIN_D)
+                16 -> editMedTimes(Meds.FEMBION)
+                17 -> editMedTimes(Meds.MAMBIOTIC)
                 13 -> {
                     askNotificationPermission()
                     Meds.scheduleTest(this)
@@ -691,6 +704,8 @@ class MainActivity : Activity() {
     private var calciumToday = 0
     private var magnesiumToday = 0
     private var b6Today = 0
+    private var fembionToday = 0
+    private var mambioticToday = 0
 
     /** "Kalcium 1/3 · 14:00", red when a slot passed without a dose, green when done for today. */
     private fun updateMeds() {
@@ -698,6 +713,8 @@ class MainActivity : Activity() {
             Triple(btnCalcium, Meds.CALCIUM, calciumToday),
             Triple(btnMagnesium, Meds.MAGNESIUM, magnesiumToday),
             Triple(btnB6, Meds.B6, b6Today),
+            Triple(btnFembion, Meds.FEMBION, fembionToday),
+            Triple(btnMambiotic, Meds.MAMBIOTIC, mambioticToday),
         ).forEach { (b, m, taken) ->
             val s = m.status(this, taken)
             val second = when {
@@ -712,6 +729,8 @@ class MainActivity : Activity() {
                 s.overdue -> DUE
                 m === Meds.CALCIUM -> CALCIUM
                 m === Meds.B6 -> B6
+                m === Meds.FEMBION -> FEMBION
+                m === Meds.MAMBIOTIC -> MAMBIOTIC
                 else -> MAGNESIUM
             })
         }
@@ -719,7 +738,8 @@ class MainActivity : Activity() {
 
     /** Logs a dose; asks first if it is a likely duplicate or too close to the other pill. */
     private fun takeMed(m: Med) {
-        guarded(m.title.substringBefore(" "), 60 * MIN) {
+        // once-a-day pills: any dose today counts as a duplicate
+        guarded(m.title.substringBefore(" "), 60 * MIN, sinceMidnight = m.perDay(this) == 1) {
             val close = Meds.tooClose(this, m)
             if (close == null) {
                 log(m.title)
@@ -773,7 +793,7 @@ class MainActivity : Activity() {
         val modes = Meds.Mode.entries
         val current = modes.indexOf(Meds.mode(this))
         AlertDialog.Builder(this)
-            .setTitle(L.t("Kalcium, magnézium, B6, D-vitamin", "Calcium, Magnesium, B6, Vitamin D", "Calcium, magnesium, B6, vitamin D"))
+            .setTitle(L.t("Kalcium, magnézium, B6, D-vitamin, Fembion, Mambiotic", "Calcium, Magnesium, B6, Vitamin D, Fembion, Mambiotic", "Calcium, magnesium, B6, vitamin D, Fembion, Mambiotic"))
             .setSingleChoiceItems(modes.map { Meds.modeLabel(it) }.toTypedArray(), current) { d, which ->
                 d.dismiss()
                 val m = modes[which]
@@ -1153,6 +1173,8 @@ class MainActivity : Activity() {
         val MAGNESIUM = Color.parseColor("#4F6FA8")
         val B6 = Color.parseColor("#8A4F7D")
         val VITAMIN = Color.parseColor("#E0892E")
+        val FEMBION = Color.parseColor("#B0546A")
+        val MAMBIOTIC = Color.parseColor("#5B8C3E")
         val GREY = Color.parseColor("#66707D")
         val DONE = Color.parseColor("#2E7D32")
         val DUE = Color.parseColor("#C62828")
