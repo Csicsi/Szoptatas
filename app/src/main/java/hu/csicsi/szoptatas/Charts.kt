@@ -10,10 +10,11 @@ import android.graphics.RectF
 import android.view.View
 import kotlin.math.ceil
 import kotlin.math.max
+import java.util.TimeZone
 
 private fun Context.dpf(v: Float) = v * resources.displayMetrics.density
 
-/** Stacked bar chart, one bar per day; total printed above each bar. */
+/** Stacked bar chart, one bar per day; total printed above each bar if it fits. Empty labels are skipped. */
 class BarChartView(ctx: Context) : View(ctx) {
     var labels: List<String> = emptyList()
     var series: List<Pair<Int, List<Float>>> = emptyList()
@@ -61,6 +62,8 @@ class BarChartView(ctx: Context) : View(ctx) {
         val slot = width.toFloat() / n
         val bw = slot * 0.62f
         val r = context.dpf(5f)
+        fun total(v: Float) = if (v >= 100) v.toInt().toString() else trim(v)
+        val showTotals = totals.maxOf { value.measureText(total(it)) } <= slot * 1.15f
         for (i in 0 until n) {
             val cx = slot * i + slot / 2
             var y = bottom
@@ -78,15 +81,84 @@ class BarChartView(ctx: Context) : View(ctx) {
                 }
                 y -= h
             }
-            if (totals[i] > 0) {
-                val t = if (totals[i] >= 100) totals[i].toInt().toString() else trim(totals[i])
-                c.drawText(t, cx, y - context.dpf(4f), value)
+            if (totals[i] > 0 && showTotals) c.drawText(total(totals[i]), cx, y - context.dpf(4f), value)
+            if (labels[i].isNotEmpty()) {
+                val half = text.measureText(labels[i]) / 2
+                c.drawText(labels[i], cx.coerceIn(half, width - half), height - context.dpf(4f), text)
             }
-            if (n <= 14 || i % 2 == 0) c.drawText(labels[i], cx, height - context.dpf(4f), text)
         }
     }
 
     private fun trim(v: Float) = if (v == v.toInt().toFloat()) v.toInt().toString() else "%.1f".format(v)
+}
+
+/**
+ * One line per series, one point per day, x = age in days. For long ranges: shows the course
+ * without any values; the marks along the bottom are his age.
+ */
+class LineChartView(ctx: Context) : View(ctx) {
+    class Line(val color: Int, val values: List<Float>)
+
+    private var lines: List<Line> = emptyList()
+    private var firstDay = 0
+    private var lastDay = 1
+    private var ticks: List<Pair<Int, String>> = emptyList()
+
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ctx.dpf(1.8f)
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val grid = Paint().apply {
+        color = ctx.getColor(R.color.muted)
+        alpha = 50
+        strokeWidth = ctx.dpf(1f)
+    }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = ctx.dpf(10f)
+        color = ctx.getColor(R.color.muted)
+    }
+
+    /** [firstDay]: age on the day of the first value. */
+    fun set(firstDay: Int, lines: List<Line>, ticks: List<Pair<Int, String>>) {
+        this.firstDay = firstDay
+        this.lines = lines
+        this.ticks = ticks
+        lastDay = max(firstDay + (lines.maxOfOrNull { it.values.size } ?: 0) - 1, 1)
+        invalidate()
+    }
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(w), context.dpf(190f).toInt())
+    }
+
+    override fun onDraw(c: Canvas) {
+        val left = context.dpf(6f)
+        val right = width - context.dpf(6f)
+        val top = context.dpf(6f)
+        val bottom = height - context.dpf(20f)
+        val maxV = max(1f, lines.maxOfOrNull { it.values.maxOrNull() ?: 0f } ?: 1f)
+        fun x(day: Int) = left + (right - left) * day / lastDay
+        fun y(v: Float) = bottom - (bottom - top) * v / maxV
+
+        c.drawLine(left, bottom, right, bottom, grid)
+        ticks.filter { it.first <= lastDay }.forEach { (day, name) ->
+            c.drawLine(x(day), top, x(day), bottom, grid)
+            val half = label.measureText(name) / 2
+            c.drawText(name, x(day).coerceIn(half, width - half), height - context.dpf(5f), label)
+        }
+        lines.forEach { line ->
+            stroke.color = line.color
+            if (line.values.size == 1) c.drawPoint(x(firstDay), y(line.values[0]), stroke)
+            val path = Path()
+            line.values.forEachIndexed { i, v ->
+                if (i == 0) path.moveTo(x(firstDay), y(v)) else path.lineTo(x(firstDay + i), y(v))
+            }
+            c.drawPath(path, stroke)
+        }
+    }
 }
 
 /** Weight against WHO percentile curves; x = age in days. */
@@ -145,7 +217,7 @@ class WeightChartView(ctx: Context) : View(ctx) {
         }
         // week labels
         var d = 0.0
-        val step = if (maxDay > 120) 28.0 else 7.0
+        val step = if (maxDay > 120) 28.0 else if (maxDay > 63) 14.0 else 7.0
         while (d <= maxDay) {
             val w = (d / 7).toInt()
             c.drawText(L.t("${w}. hét", "${w}. Wo", "wk $w"), x(d) - context.dpf(10f), height - context.dpf(4f), label)
@@ -179,14 +251,20 @@ class WeightChartView(ctx: Context) : View(ctx) {
 /**
  * One row per day (newest on top), 0–24 h across. Breastfeeds are bars coloured by side,
  * bottles are dots, pumping small dots under the row, so clusters and gaps are visible at a glance.
+ * Date on the left, age on the right. [dense]: all days squeezed into a fixed height, only
+ * breastfeeds and long breaks, labels only at the age marks.
  */
 class TimelineView(ctx: Context) : View(ctx) {
     private var days: List<TimelineDay> = emptyList()
+    private var ages: List<Int> = emptyList()
+    private var marks: Map<Int, String> = emptyMap()
+    private var dense = false
     var selected: Long = -1
     var onDayClick: ((Long) -> Unit)? = null
 
-    private val rowH = ctx.dpf(24f)
-    private val labelW = ctx.dpf(34f)
+    private val rowH get() = if (dense) context.dpf(DENSE_H) / max(1, days.size) else context.dpf(24f)
+    private val labelW = ctx.dpf(38f)
+    private val ageW = ctx.dpf(42f)
     private val top = ctx.dpf(16f)
 
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.chip) }
@@ -220,9 +298,14 @@ class TimelineView(ctx: Context) : View(ctx) {
     }
     private val rect = RectF()
     private val fmt = java.text.SimpleDateFormat(L.t("d. EEE", "EE d.", "EEE d"), L.locale)
+    private val denseFmt = java.text.SimpleDateFormat(L.t("MMM d.", "d. MMM", "d MMM"), L.locale)
 
-    fun set(days: List<TimelineDay>) {
+    /** [ages]: age in days per row. [marks]: age in days to label; giving them turns on the dense view. */
+    fun set(days: List<TimelineDay>, ages: List<Int>, marks: Map<Int, String>? = null) {
         this.days = days
+        this.ages = ages
+        this.marks = marks.orEmpty()
+        dense = marks != null
         requestLayout()
         invalidate()
     }
@@ -232,6 +315,7 @@ class TimelineView(ctx: Context) : View(ctx) {
     }
 
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (dense) return false
         if (e.action == android.view.MotionEvent.ACTION_UP) {
             val i = ((e.y - top) / rowH).toInt()
             days.getOrNull(i)?.let { onDayClick?.invoke(it.dayStart) }
@@ -244,9 +328,14 @@ class TimelineView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val left = labelW
-        val right = width - context.dpf(4f)
+        val right = width - ageW
         val dayMs = 24f * 60 * 60 * 1000
-        fun x(dayStart: Long, t: Long) = left + (right - left) * ((t - dayStart).coerceIn(0, dayMs.toLong()) / dayMs)
+        val zone = TimeZone.getDefault()
+        // by the clock on the wall, so days with a clock change line up with the hour grid too
+        fun x(dayStart: Long, t: Long): Float {
+            val ms = (t + zone.getOffset(t)) - (dayStart + zone.getOffset(dayStart))
+            return left + (right - left) * (ms.coerceIn(0, dayMs.toLong()) / dayMs)
+        }
 
         // hour grid
         for (h in 0..24 step 3) {
@@ -255,13 +344,19 @@ class TimelineView(ctx: Context) : View(ctx) {
             if (h % 6 == 0) c.drawText("$h", gx - context.dpf(3f), top - context.dpf(5f), label)
         }
 
+        if (dense) {
+            drawDense(c, left, right, ::x)
+            return
+        }
+
         days.forEachIndexed { i, d ->
             val cy = top + i * rowH + rowH / 2
             if (d.dayStart == selected) {
-                rect.set(0f, cy - rowH / 2, right, cy + rowH / 2)
+                rect.set(0f, cy - rowH / 2, width.toFloat(), cy + rowH / 2)
                 c.drawRoundRect(rect, context.dpf(6f), context.dpf(6f), highlight)
             }
             c.drawText(fmt.format(java.util.Date(d.dayStart)), 0f, cy + context.dpf(3.5f), label)
+            c.drawText(Baby.dayLabel(ages[i]), right + context.dpf(6f), cy + context.dpf(3.5f), label)
             rect.set(left, cy - context.dpf(3f), right, cy + context.dpf(3f))
             c.drawRoundRect(rect, context.dpf(3f), context.dpf(3f), track)
 
@@ -270,11 +365,7 @@ class TimelineView(ctx: Context) : View(ctx) {
             // long breaks (2 h+) as an orange line, to spot the longer naps; clipped at midnight
             d.longBreaks.forEach { (a, b) -> c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, longGap) }
             d.items.filter { it.isBreast }.forEach { f ->
-                bar.color = when (f.side) {
-                    Side.LEFT -> LEFT
-                    Side.RIGHT -> RIGHT
-                    null -> UNKNOWN
-                }
+                bar.color = sideColor(f.side)
                 if (f.running) bar.alpha = 170
                 val x0 = x(d.dayStart, f.start)
                 val x1 = maxOf(x(d.dayStart, f.end), x0 + context.dpf(3f))
@@ -297,7 +388,41 @@ class TimelineView(ctx: Context) : View(ctx) {
         }
     }
 
+    private fun sideColor(side: Side?) = when (side) {
+        Side.LEFT -> LEFT
+        Side.RIGHT -> RIGHT
+        null -> UNKNOWN
+    }
+
+    private fun drawDense(c: Canvas, left: Float, right: Float, x: (Long, Long) -> Float) {
+        val h = rowH
+        val space = if (h > context.dpf(3f)) context.dpf(0.8f) else 0f
+        days.forEachIndexed { i, d ->
+            val y0 = top + i * h
+            val y1 = y0 + h - space
+            d.longBreaks.forEach { (a, b) ->
+                bar.color = LONG_GAP
+                bar.alpha = 120
+                c.drawRect(x(d.dayStart, a), y0, x(d.dayStart, b), y1, bar)
+            }
+            d.items.filter { it.isBreast }.forEach { f ->
+                bar.color = sideColor(f.side)
+                val x0 = x(d.dayStart, f.start)
+                c.drawRect(x0, y0, maxOf(x(d.dayStart, f.end), x0 + context.dpf(1.5f)), y1, bar)
+            }
+            marks[ages[i]]?.let { name ->
+                val cy = y0 + h / 2
+                c.drawLine(left - context.dpf(4f), cy, left, cy, grid)
+                c.drawLine(right, cy, right + context.dpf(4f), cy, grid)
+                c.drawText(denseFmt.format(java.util.Date(d.dayStart)), 0f, cy + context.dpf(3.5f), label)
+                c.drawText(name, right + context.dpf(6f), cy + context.dpf(3.5f), label)
+            }
+        }
+    }
+
     companion object {
+        private const val DENSE_H = 260f
+        val LONG_GAP = Color.parseColor("#E0892E")
         val LEFT = Color.parseColor("#D6336C")
         val RIGHT = Color.parseColor("#8E4FB8")
         val UNKNOWN = Color.parseColor("#B07A93")

@@ -41,9 +41,9 @@ class DashboardActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(12))
-            listOf(7, 14, 30).forEach { n ->
+            RANGES.forEach { n ->
                 val b = TextView(this@DashboardActivity).apply {
-                    text = "$n ${L.t("nap", "Tage", "days")}"
+                    text = if (n == ALL) L.t("Összes", "Alles", "All") else "$n ${L.t("nap", "Tage", "days")}"
                     textSize = 14f
                     setPadding(dp(14), dp(8), dp(14), dp(8))
                     setOnClickListener { days = n; render() }
@@ -69,7 +69,7 @@ class DashboardActivity : Activity() {
 
     private fun render() {
         rangeButtons.forEachIndexed { i, b ->
-            val on = listOf(7, 14, 30)[i] == days
+            val on = RANGES[i] == days
             b.setTextColor(if (on) Color.WHITE else getColor(R.color.text))
             b.background = GradientDrawable().apply {
                 setColor(if (on) ACCENT else getColor(R.color.chip))
@@ -77,10 +77,24 @@ class DashboardActivity : Activity() {
             }
         }
         content.removeAllViews()
+        if (days == ALL) {
+            renderAll()
+            return
+        }
 
         val stats = Stats.lastDays(this, days)
-        val fmt = SimpleDateFormat("d.", Locale.getDefault())
-        val labels = stats.map { fmt.format(Date(it.dayStart)) }
+        // his age under each bar: every day, or only full weeks when the bars get thin
+        val labels = stats.map {
+            val age = Baby.dayNumber(this, it.dayStart)
+            when {
+                age < 0 -> ""
+                days <= 14 -> "$age"
+                age % 7 == 0 -> Baby.weekLabel(age / 7)
+                else -> ""
+            }
+        }
+        val ageNote = if (days <= 14) L.t("Alul: Noel kora napokban.", "Unten: Noels Alter in Tagen.", "Bottom: Noel's age in days.")
+        else L.t("Alul: Noel kora hetekben.", "Unten: Noels Alter in Wochen.", "Bottom: Noel's age in weeks.")
 
         weightCard()
 
@@ -90,7 +104,8 @@ class DashboardActivity : Activity() {
             L.t("Etetések napi idővonala", "Mahlzeiten im Tagesverlauf", "Feeds through the day"),
             TimelineView(this).apply {
                 selected = selectedDay
-                set(Stats.timeline(this@DashboardActivity, timelineDays))
+                val rows = Stats.timeline(this@DashboardActivity, timelineDays)
+                set(rows, rows.map { Baby.dayNumber(this@DashboardActivity, it.dayStart) })
                 onDayClick = { selectedDay = it; render() }
             },
             note(L.t("Koppints egy napra a részletekhez.", "Tippe auf einen Tag für Details.", "Tap a day for details.")),
@@ -137,6 +152,7 @@ class DashboardActivity : Activity() {
                 FORMULA to L.t("csak tápszer", "nur Säuglingsmilch", "formula only"),
                 TimelineView.MILK to L.t("csak anyatej üvegből", "nur Muttermilch (Flasche)", "breast milk bottle only"),
             ),
+            note(ageNote),
             note(L.t(
                 "Felül az összes etetés. Szopi és üveg ${Stats.SESSION_JOIN_MIN} percen belül egy vegyes etetés.",
                 "Oben: alle Mahlzeiten. Stillen und Flasche innerhalb von ${Stats.SESSION_JOIN_MIN} Min = eine gemischte Mahlzeit.",
@@ -190,24 +206,98 @@ class DashboardActivity : Activity() {
         }
     }
 
+    /** Everything since birth: the course only, no numbers. Today is left out, half a day would look like a drop. */
+    private fun renderAll() {
+        weightCard()
+
+        val age = Baby.dayNumber(this).coerceIn(1, MAX_DAYS)
+        val stats = Stats.lastDays(this, age + 1).dropLast(1)
+            .dropWhile { it.feeds + it.formulaFeeds + it.milkFeeds + it.wet + it.dirty + it.pumpedMl == 0 }
+        if (stats.isEmpty()) {
+            content.addView(note(L.t("Még nincs elég adat.", "Noch zu wenig Daten.", "Not enough data yet.")))
+            return
+        }
+        val firstDay = Baby.dayNumber(this, stats.first().dayStart)
+        val ticks = Baby.ageTicks(this, Baby.dayNumber(this))
+        fun chart(vararg lines: Pair<Int, (DayStats) -> Int>) = LineChartView(this).apply {
+            set(firstDay, lines.map { (color, value) -> LineChartView.Line(color, stats.map { value(it).toFloat() }) }, ticks)
+        }
+
+        val rows = Stats.timeline(this, age + 1).drop(1).dropLastWhile { it.items.isEmpty() }
+        content.addView(card(
+            L.t("Etetések napi idővonala", "Mahlzeiten im Tagesverlauf", "Feeds through the day"),
+            TimelineView(this).apply {
+                set(rows, rows.map { Baby.dayNumber(this@DashboardActivity, it.dayStart) }, ticks.toMap())
+            },
+            legend(
+                TimelineView.LEFT to L.t("szopi bal", "Stillen links", "breast left"),
+                TimelineView.RIGHT to L.t("szopi jobb", "Stillen rechts", "breast right"),
+            ),
+            legend(
+                TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
+                LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h"),
+            ),
+        ))
+
+        val total = getColor(R.color.text)
+        content.addView(card(
+            L.t("Etetések naponta", "Mahlzeiten pro Tag", "Feeds per day"),
+            chart(
+                TimelineView.MILK to { it.milkFeeds },
+                FORMULA to { it.formulaFeeds },
+                MIXED to { it.topUps },
+                ACCENT to { it.feeds - it.topUps },
+                total to { it.feeds + it.formulaFeeds + it.milkFeeds },
+            ),
+            legend(
+                total to L.t("összes", "alle", "all"),
+                ACCENT to L.t("csak szopi", "nur Stillen", "breast only"),
+                MIXED to L.t("szopi + üveg", "Stillen + Flasche", "breast + bottle"),
+            ),
+            legend(
+                FORMULA to L.t("csak tápszer", "nur Säuglingsmilch", "formula only"),
+                TimelineView.MILK to L.t("csak anyatej üvegből", "nur Muttermilch (Flasche)", "breast milk bottle only"),
+            ),
+        ))
+
+        content.addView(card(
+            L.t("Pelus naponta", "Windeln pro Tag", "Nappies per day"),
+            chart(PEE to { it.wet }, POO to { it.dirty }),
+            legend(PEE to L.t("pisis", "nass", "wet"), POO to L.t("kakis", "Stuhl", "dirty")),
+        ))
+
+        if (stats.any { it.formulaMl + it.breastMilkMl > 0 }) {
+            content.addView(card(
+                L.t("Táp és anyatej (ml)", "Säuglingsmilch und Muttermilch (ml)", "Formula and breast milk (ml)"),
+                chart(FORMULA to { it.formulaMl }, MILK to { it.breastMilkMl }),
+                legend(FORMULA to L.t("tápszer", "Säuglingsmilch", "formula"), MILK to L.t("anyatej", "Muttermilch", "breast milk")),
+            ))
+        }
+
+        if (stats.any { it.pumpedMl > 0 }) {
+            content.addView(card(L.t("Pumpa (ml)", "Abgepumpt (ml)", "Pumped (ml)"), chart(PUMP to { it.pumpedMl })))
+        }
+    }
+
     /** One day as a list: each feed with its minutes, and the break before the next one. */
     private fun dayDetailCard() {
         val today = Stats.startOfDay(System.currentTimeMillis())
         val (before, sessions, pumps) = Stats.dayDetail(this, selectedDay)
         val dayName = SimpleDateFormat(L.t("MMM d. EEEE", "EEEE, d. MMM", "EEEE, MMM d"), L.locale).format(Date(selectedDay)) +
-            if (selectedDay == today) " (" + L.t("ma", "heute", "today") + ")" else ""
+            (if (selectedDay == today) " (" + L.t("ma", "heute", "today") + ")" else "") +
+            Baby.dayNumber(this, selectedDay).let { if (it >= 0) "\n" + Baby.dayLabel(it) else "" }
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(navButton("‹") { selectedDay -= DAY; render() })
+            addView(navButton("‹") { selectedDay = Stats.addDays(selectedDay, -1); render() })
             addView(TextView(this@DashboardActivity).apply {
                 text = dayName
                 textSize = 16f
                 gravity = android.view.Gravity.CENTER
                 setTextColor(getColor(R.color.text))
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(navButton("›") { if (selectedDay < today) { selectedDay += DAY; render() } }.apply {
+            addView(navButton("›") { if (selectedDay < today) { selectedDay = Stats.addDays(selectedDay, 1); render() } }.apply {
                 alpha = if (selectedDay < today) 1f else 0.3f
             })
         }
@@ -469,6 +559,10 @@ class DashboardActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** Range button for everything since birth. */
+        private const val ALL = 0
+        private val RANGES = listOf(7, 14, 30, ALL)
+        private const val MAX_DAYS = 1100
         const val DAY = 24L * 60 * 60 * 1000
         val ACCENT = Color.parseColor("#D6336C")
         val LONG_GAP = Color.parseColor("#E0892E")

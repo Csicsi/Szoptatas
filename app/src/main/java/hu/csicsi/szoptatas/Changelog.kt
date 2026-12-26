@@ -32,6 +32,18 @@ object Changelog {
             "• Fembion- und Mambiotic-Knopf (Mama), einmal täglich, mit Erinnerung. Uhrzeit im Menü.",
             "• Fembion and Mambiotic buttons (Mother), once a day, with reminder. Time in the menu.",
         ),
+        Item(
+            3,
+            "• Noel kora a főképernyőn, a név alatt\n" +
+                "• Áttekintés → „Összes”: minden adat születéstől máig, vonalas grafikonokkal\n" +
+                "• A grafikonokon dátum helyett Noel kora látszik; a napi idővonalon bal oldalt a dátum, jobb oldalt a kora",
+            "• Noels Alter auf dem Hauptbildschirm, unter dem Namen\n" +
+                "• Übersicht → „Alles”: alle Daten seit der Geburt als Liniendiagramme\n" +
+                "• Diagramme zeigen Noels Alter statt des Datums; im Tagesverlauf links das Datum, rechts das Alter",
+            "• Noel's age on the main screen, under the name\n" +
+                "• Overview → “All”: everything since birth, as line charts\n" +
+                "• Charts show Noel's age instead of the date; the daily timeline has the date on the left and his age on the right",
+        ),
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)

@@ -65,6 +65,7 @@ class MainActivity : Activity() {
         }
     }
 
+    private lateinit var ageText: TextView
     private var lastUri: Uri? = null
     private var setupShown = false
     private var lastIbuprofen: Long? = null
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         override fun run() {
             updateIbuprofen()
             updateMeds()
+            updateAge()
             handler.postDelayed(this, 30_000)
         }
     }
@@ -102,6 +104,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        updateAge()
         val granted = checkSelfPermission(Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
         if (!granted || Feeding.calendarId(this) < 0) {
             status.text = L.t("Koppints a menüre: naptár kiválasztása", "Menü: Kalender wählen", "Menu: choose calendar")
@@ -135,6 +138,12 @@ class MainActivity : Activity() {
 
     // ---- UI ----
 
+    /** Noel's age under the title: "6 hetes 1 napos". */
+    private fun updateAge() {
+        ageText.text = Baby.ageText(this)
+        ageText.visibility = if (ageText.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -147,12 +156,22 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(8))
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.app_name)
-                textSize = 30f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(c(R.color.text))
+            ageText = TextView(this@MainActivity).apply {
+                textSize = 15f
+                setTextColor(c(R.color.muted))
                 setPadding(dp(4), 0, 0, 0)
+            }
+            updateAge()
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.app_name)
+                    textSize = 30f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(c(R.color.text))
+                    setPadding(dp(4), 0, 0, 0)
+                })
+                addView(ageText)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (Voice.enabled(this@MainActivity)) {
                 addView(iconButton(R.drawable.ic_mic, L.t("Hangparancs", "Sprachbefehl", "Voice command")) { listen() })

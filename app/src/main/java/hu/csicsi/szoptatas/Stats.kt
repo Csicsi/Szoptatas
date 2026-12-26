@@ -84,6 +84,12 @@ object Stats {
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
+    /** Midnight [n] days later; not n × 24 h, because clock-change days are 23 or 25 h long. */
+    fun addDays(dayStart: Long, n: Int): Long = Calendar.getInstance().apply {
+        timeInMillis = dayStart
+        add(Calendar.DAY_OF_MONTH, n)
+    }.timeInMillis
+
     fun isFinishedFeed(e: Entry) = Feeding.isFeed(e.title) && !e.title.endsWith(Feeding.RUNNING_MARK)
 
     /**
@@ -91,8 +97,9 @@ object Stats {
      * before midnight is not counted again on the next day.
      */
     fun day(entries: List<Entry>, dayStart: Long, sessions: List<FeedSession> = sessionsOf(entries)): DayStats {
-        val d = entries.filter { it.start >= dayStart && it.start < dayStart + DAY }
-        val inDay = sessions.filter { it.start >= dayStart && it.start < dayStart + DAY }
+        val dayEnd = addDays(dayStart, 1)
+        val d = entries.filter { it.start >= dayStart && it.start < dayEnd }
+        val inDay = sessions.filter { it.start >= dayStart && it.start < dayEnd }
         val feeds = inDay.filter { it.isBreastfeed }
         return DayStats(
             dayStart = dayStart,
@@ -137,10 +144,10 @@ object Stats {
     /** Last [days] days including today, oldest first. */
     fun lastDays(ctx: Context, days: Int): List<DayStats> {
         val today = startOfDay(System.currentTimeMillis())
-        val from = today - (days - 1) * DAY
+        val from = addDays(today, -(days - 1))
         val entries = Feeding.entriesSince(ctx, from - DAY)
         val sessions = sessionsOf(entries)
-        return (0 until days).map { day(entries, from + it * DAY, sessions) }
+        return (0 until days).map { day(entries, addDays(from, it), sessions) }
     }
 
     fun weights(ctx: Context, since: Long): List<WeightPoint> =
@@ -181,21 +188,22 @@ object Stats {
     fun timeline(ctx: Context, days: Int): List<TimelineDay> {
         val now = System.currentTimeMillis()
         val today = startOfDay(now)
-        val from = today - (days - 1) * DAY
+        val from = addDays(today, -(days - 1))
         val items = Feeding.entriesSince(ctx, from - DAY).mapNotNull { toItem(it, now) }
         // sessions over all days, so feeds and breaks that cross midnight are not cut in two
         val sessions = sessions(items)
         val joints = sessions.filter { it.items.size > 1 }.map { it.start to it.end }
         val longBreaks = sessions.zipWithNext { a, b -> a.end to b.start }
             .filter { (a, b) -> b - a >= LONG_BREAK_MIN * 60_000 }
-        fun overlaps(r: Pair<Long, Long>, d: Long) = r.second > d && r.first < d + DAY
         return (0 until days).map { i ->
-            val d = today - i * DAY
+            val d = addDays(today, -i)
+            val end = addDays(d, 1)
+            fun overlaps(r: Pair<Long, Long>) = r.second > d && r.first < end
             TimelineDay(
                 d,
-                items.filter { it.end >= d && it.start < d + DAY },
-                joints.filter { overlaps(it, d) },
-                longBreaks.filter { overlaps(it, d) },
+                items.filter { it.end >= d && it.start < end },
+                joints.filter { overlaps(it) },
+                longBreaks.filter { overlaps(it) },
             )
         }
     }
@@ -207,7 +215,8 @@ object Stats {
         val now = System.currentTimeMillis()
         val all = Feeding.entriesSince(ctx, dayStart - DAY).mapNotNull { toItem(it, now) }
         val sessions = sessions(all)
-        fun inDay(t: Long) = t >= dayStart && t < dayStart + DAY
+        val dayEnd = addDays(dayStart, 1)
+        fun inDay(t: Long) = t >= dayStart && t < dayEnd
         return DayDetail(
             before = sessions.lastOrNull { it.start < dayStart },
             sessions = sessions.filter { inDay(it.start) },
