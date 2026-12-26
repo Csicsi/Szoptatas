@@ -14,7 +14,7 @@ import java.util.TimeZone
 
 private fun Context.dpf(v: Float) = v * resources.displayMetrics.density
 
-/** Stacked bar chart, one bar per day; total printed above each bar if it fits. Empty labels are skipped. */
+/** Stacked bar chart, one bar per day; total printed above each bar up to 14 days. Empty labels are skipped. */
 class BarChartView(ctx: Context) : View(ctx) {
     var labels: List<String> = emptyList()
     var series: List<Pair<Int, List<Float>>> = emptyList()
@@ -63,7 +63,7 @@ class BarChartView(ctx: Context) : View(ctx) {
         val bw = slot * 0.62f
         val r = context.dpf(5f)
         fun total(v: Float) = if (v >= 100) v.toInt().toString() else trim(v)
-        val showTotals = totals.maxOf { value.measureText(total(it)) } <= slot * 1.15f
+        val showTotals = n <= 14
         for (i in 0 until n) {
             val cx = slot * i + slot / 2
             var y = bottom
@@ -149,7 +149,9 @@ class LineChartView(ctx: Context) : View(ctx) {
             val half = label.measureText(name) / 2
             c.drawText(name, x(day).coerceIn(half, width - half), height - context.dpf(5f), label)
         }
-        lines.forEach { line ->
+        // months of daily values: a thinner line keeps the zigzag readable
+        stroke.strokeWidth = context.dpf(if (lastDay > 90) 1.1f else 1.8f)
+        lines.filter { l -> l.values.any { it > 0f } }.forEach { line ->
             stroke.color = line.color
             if (line.values.size == 1) c.drawPoint(x(firstDay), y(line.values[0]), stroke)
             val path = Path()

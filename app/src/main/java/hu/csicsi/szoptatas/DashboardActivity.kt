@@ -153,10 +153,10 @@ class DashboardActivity : Activity() {
                 TimelineView.MILK to L.t("csak anyatej üvegből", "nur Muttermilch (Flasche)", "breast milk bottle only"),
             ),
             note(ageNote),
-            note(L.t(
-                "Felül az összes etetés. Szopi és üveg ${Stats.SESSION_JOIN_MIN} percen belül egy vegyes etetés.",
-                "Oben: alle Mahlzeiten. Stillen und Flasche innerhalb von ${Stats.SESSION_JOIN_MIN} Min = eine gemischte Mahlzeit.",
-                "Top: all feeds. Breast and bottle within ${Stats.SESSION_JOIN_MIN} min = one mixed feed.",
+            note((if (days <= 14) L.t("Felül az összes etetés. ", "Oben: alle Mahlzeiten. ", "Top: all feeds. ") else "") + L.t(
+                "Szopi és üveg ${Stats.SESSION_JOIN_MIN} percen belül egy vegyes etetés.",
+                "Stillen und Flasche innerhalb von ${Stats.SESSION_JOIN_MIN} Min = eine gemischte Mahlzeit.",
+                "Breast and bottle within ${Stats.SESSION_JOIN_MIN} min = one mixed feed.",
             )),
             note(stats.filter { it.feedMinutes > 0 }.let { d ->
                 if (d.isEmpty()) L.t("Időtartam: nincs -tól-ig adat.", "Dauer: keine Von-bis-Daten.", "Duration: no from–to data.")
