@@ -72,7 +72,7 @@ class PreviewTest {
                 if (r.nextInt(3) > 0) out += Triple(if (r.nextInt(3) == 0) "Kakis pisis pelus" else "Pisis pelus", t + len, t + len + 5 * min)
                 if (r.nextInt(7) == 0) out += Triple("Pumpa ${50 + r.nextInt(80)} ml", t + len, t + len + 5 * min)
                 val night = (t - day) / min < 360
-                t += len + (if (night) 100 + d * 2 + r.nextInt(60) else 40 + r.nextInt(100)) * min
+                t += len + (if (night) 100 + d * 2 + r.nextInt(60) else 80 + r.nextInt(170)) * min
             }
             if (d % 7 == 0) out += Triple("Súly ${3700 + d * 28} g", day + 600 * min, day + 605 * min)
         }
@@ -106,6 +106,7 @@ class PreviewTest {
     }
 
     @Test fun d7() = dash(43, "7 nap", "d7")
+    @Test @Config(qualifiers = "+night") fun d7dark() = dash(43, "7 nap", "d7dark")
     @Test fun d14() = dash(43, "14 nap", "d14")
     @Test fun d30() = dash(43, "30 nap", "d30")
     @Test fun all43() = dash(43, "Összes", "all43")
