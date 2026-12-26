@@ -94,7 +94,7 @@ class BarChartView(ctx: Context) : View(ctx) {
 
 /**
  * One line per series, one point per day, x = age in days. For long ranges: shows the course
- * without any values; the marks along the bottom are his age.
+ * with a value axis but no numbers on the points; the marks along the bottom are his age.
  */
 class LineChartView(ctx: Context) : View(ctx) {
     class Line(val color: Int, val values: List<Float>)
@@ -121,6 +121,17 @@ class LineChartView(ctx: Context) : View(ctx) {
         color = ctx.getColor(R.color.muted)
     }
 
+    private val yLabel = Paint(label).apply { textAlign = Paint.Align.RIGHT }
+
+    /** 1, 2, 5, 10, 20, 50 … so that the axis gets about 3 to 6 whole-number steps. */
+    private fun niceStep(peak: Float): Float {
+        var unit = 1f
+        while (true) {
+            for (m in listOf(1f, 2f, 5f)) if (peak / (unit * m) <= 6f) return unit * m
+            unit *= 10f
+        }
+    }
+
     /** [firstDay]: age on the day of the first value. */
     fun set(firstDay: Int, lines: List<Line>, ticks: List<Pair<Int, String>>) {
         this.firstDay = firstDay
@@ -135,15 +146,22 @@ class LineChartView(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val left = context.dpf(6f)
+        val peak = max(1f, lines.maxOfOrNull { it.values.maxOrNull() ?: 0f } ?: 1f)
+        val step = niceStep(peak)
+        val maxV = ceil(peak / step) * step
+        // room for the widest number on the axis
+        val left = yLabel.measureText(maxV.toInt().toString()) + context.dpf(8f)
         val right = width - context.dpf(6f)
         val top = context.dpf(6f)
         val bottom = height - context.dpf(20f)
-        val maxV = max(1f, lines.maxOfOrNull { it.values.maxOrNull() ?: 0f } ?: 1f)
         fun x(day: Int) = left + (right - left) * day / lastDay
         fun y(v: Float) = bottom - (bottom - top) * v / maxV
 
-        c.drawLine(left, bottom, right, bottom, grid)
+        for (i in 0..(maxV / step).toInt()) {
+            val v = i * step
+            c.drawLine(left, y(v), right, y(v), grid)
+            c.drawText(v.toInt().toString(), left - context.dpf(5f), y(v) + context.dpf(3.5f), yLabel)
+        }
         ticks.filter { it.first <= lastDay }.forEach { (day, name) ->
             c.drawLine(x(day), top, x(day), bottom, grid)
             val half = label.measureText(name) / 2
