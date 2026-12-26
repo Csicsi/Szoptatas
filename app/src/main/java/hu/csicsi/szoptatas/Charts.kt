@@ -308,7 +308,6 @@ class TimelineView(ctx: Context) : View(ctx) {
         alpha = 40
     }
     private val longGap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E0892E")
         strokeWidth = ctx.dpf(4f)
         strokeCap = Paint.Cap.ROUND
     }
@@ -382,8 +381,11 @@ class TimelineView(ctx: Context) : View(ctx) {
 
             // one feeding (side switch, burping): thin line between its parts
             d.joints.forEach { (a, b) -> c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, joint) }
-            // long breaks (2 h+) as an orange line, to spot the longer naps; clipped at midnight
-            d.longBreaks.forEach { (a, b) -> c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, longGap) }
+            // long breaks (2 h+) as an orange line, stronger the longer they are; clipped at midnight
+            d.longBreaks.forEach { (a, b) ->
+                longGap.color = gapColor(b - a)
+                c.drawLine(x(d.dayStart, a), cy, x(d.dayStart, b), cy, longGap)
+            }
             d.items.filter { it.isBreast }.forEach { f ->
                 bar.color = sideColor(f.side)
                 if (f.running) bar.alpha = 170
@@ -421,8 +423,7 @@ class TimelineView(ctx: Context) : View(ctx) {
             val y0 = top + i * h
             val y1 = y0 + h - space
             d.longBreaks.forEach { (a, b) ->
-                bar.color = LONG_GAP
-                bar.alpha = 120
+                bar.color = gapColor(b - a)
                 c.drawRect(x(d.dayStart, a), y0, x(d.dayStart, b), y1, bar)
             }
             d.items.filter { it.isBreast }.forEach { f ->
@@ -442,7 +443,18 @@ class TimelineView(ctx: Context) : View(ctx) {
 
     companion object {
         private const val DENSE_H = 260f
-        val LONG_GAP = Color.parseColor("#E0892E")
+        // breaks of 2–3 h, 3–4 h and 4 h+: one orange, three strengths (works on light and dark)
+        val GAP_2H = Color.parseColor("#40E0892E")
+        val GAP_3H = Color.parseColor("#90E0892E")
+        val GAP_4H = Color.parseColor("#E0892E")
+
+        /** By the whole length of the break, also when it crosses midnight. */
+        private fun gapColor(ms: Long) = when {
+            ms >= 4 * 60 * 60_000L -> GAP_4H
+            ms >= 3 * 60 * 60_000L -> GAP_3H
+            else -> GAP_2H
+        }
+
         val LEFT = Color.parseColor("#D6336C")
         val RIGHT = Color.parseColor("#8E4FB8")
         val UNKNOWN = Color.parseColor("#B07A93")

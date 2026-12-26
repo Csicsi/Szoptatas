@@ -115,7 +115,8 @@ class DashboardActivity : Activity() {
                 TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
             ),
             legend(TimelineView.FORMULA to L.t("tápszer (üveg)", "Säuglingsmilch (Flasche)", "formula (bottle)"), TimelineView.MILK to L.t("anyatej (üveg)", "Muttermilch (Flasche)", "breast milk (bottle)")),
-            legend(PUMP to L.t("pumpa", "abgepumpt", "pumped"), LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h")),
+            legend(PUMP to L.t("pumpa", "abgepumpt", "pumped")),
+            gapLegend(),
         ))
 
         dayDetailCard()
@@ -233,10 +234,8 @@ class DashboardActivity : Activity() {
                 TimelineView.LEFT to L.t("szopi bal", "Stillen links", "breast left"),
                 TimelineView.RIGHT to L.t("szopi jobb", "Stillen rechts", "breast right"),
             ),
-            legend(
-                TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)"),
-                LONG_GAP to L.t("szünet 2 ó felett", "Pause über 2 Std", "break over 2 h"),
-            ),
+            legend(TimelineView.UNKNOWN to L.t("szopi (oldal nélkül)", "Stillen (ohne Seite)", "breast (side unknown)")),
+            gapLegend(),
         ))
 
         val total = getColor(R.color.text)
@@ -553,6 +552,12 @@ class DashboardActivity : Activity() {
             ).apply { marginEnd = dp(16) })
         }
     }
+
+    private fun gapLegend() = legend(
+        TimelineView.GAP_2H to L.t("szünet 2–3 ó", "Pause 2–3 Std", "break 2–3 h"),
+        TimelineView.GAP_3H to L.t("3–4 ó", "3–4 Std", "3–4 h"),
+        TimelineView.GAP_4H to L.t("4 ó felett", "über 4 Std", "over 4 h"),
+    )
 
     private fun hm(minutes: Long) = L.hm(minutes)
 
