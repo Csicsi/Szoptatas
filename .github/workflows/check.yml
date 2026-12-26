@@ -1,10 +1,7 @@
-name: Check branch build
-
-# Compile-only check for work branches; no release, no Play upload.
+name: Preview (temporary)
 on:
   push:
-    branches-ignore: [main]
-
+    branches: [preview-tmp]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,7 +11,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Build debug APKs
-        run: |
+      - run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug :wear:assembleDebug
+          ./gradlew --no-daemon :app:assembleDebug :wear:assembleDebug :app:testDebugUnitTest
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import glob,re
+          for f in glob.glob('app/build/test-results/**/*.xml',recursive=True):
+              print(open(f).read()[:12000])
+          P
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: app/build/preview
