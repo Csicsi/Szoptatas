@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         )
         root.addView(feedCard)
 
-        btnSleep = bigButton("", c(R.color.neutral), R.drawable.ic_moon, c(R.color.on_neutral)) { toggleSleep() }.apply { maxLines = 2 }
+        btnSleep = bigButton(L.t("Elaludt", "Eingeschlafen", "Fell asleep"), c(R.color.neutral), R.drawable.ic_moon, c(R.color.on_neutral)) { toggleSleep() }.apply { maxLines = 2 }
         root.addView(card(L.t("Alvás", "Schlaf", "Sleep"), row(btnSleep)))
 
         // nappies
