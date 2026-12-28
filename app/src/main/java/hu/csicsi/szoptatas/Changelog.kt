@@ -44,6 +44,18 @@ object Changelog {
                 "• Overview → “All”: everything since birth, as line charts\n" +
                 "• Charts show Noel's age instead of the date; the daily timeline has the date on the left and his age on the right",
         ),
+        Item(
+            4,
+            "• Alvás gomb a Szoptatás alatt: koppints, amikor elalszik, és újra, amikor felébred. Bármelyik telefonról leállítható.\n" +
+                "• A szopi indítása befejezi az alvást, az alvás indítása pedig a szopit\n" +
+                "• Fent látszik, mennyit aludt ma",
+            "• Schlaf-Knopf unter Stillen: tippen, wenn er einschläft, und nochmal, wenn er aufwacht. Lässt sich von beiden Handys stoppen.\n" +
+                "• Stillen starten beendet den Schlaf, Schlaf starten beendet das Stillen\n" +
+                "• Oben steht, wie viel er heute geschlafen hat",
+            "• Sleep button under Breastfeeding: tap when he falls asleep and again when he wakes up. Either phone can stop it.\n" +
+                "• Starting a feed ends the sleep, starting a sleep ends the feed\n" +
+                "• Today's total sleep is shown at the top",
+        ),
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("feeding", Context.MODE_PRIVATE)

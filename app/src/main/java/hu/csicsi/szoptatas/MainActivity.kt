@@ -52,6 +52,9 @@ class MainActivity : Activity() {
     private lateinit var btnB6: Button
     private lateinit var btnFembion: Button
     private lateinit var btnMambiotic: Button
+    private lateinit var btnSleep: Button
+    private var sleepChip: TextView? = null
+    private var sleepSince: Long? = null
     private lateinit var feedCard: LinearLayout
     private lateinit var alarmButton: TextView
     private lateinit var alarmButton6: TextView
@@ -76,6 +79,7 @@ class MainActivity : Activity() {
         override fun run() {
             updateIbuprofen()
             updateMeds()
+            updateSleep()
             updateAge()
             handler.postDelayed(this, 30_000)
         }
@@ -235,6 +239,9 @@ class MainActivity : Activity() {
         )
         root.addView(feedCard)
 
+        btnSleep = bigButton("", c(R.color.neutral), R.drawable.ic_moon, c(R.color.on_neutral)) { toggleSleep() }.apply { maxLines = 2 }
+        root.addView(card(L.t("Alvás", "Schlaf", "Sleep"), row(btnSleep)))
+
         // nappies
         root.addView(card(
             L.t("Pelus", "Windeln", "Nappies"),
@@ -343,13 +350,17 @@ class MainActivity : Activity() {
     /** What "−5 perc" moves: the last point entry, or the start of the running feed. */
     private var shiftTarget: Uri? = null
     private var shiftRunning = false
+    private var shiftSleep = false
     private var shiftTitle = ""
 
     private fun showBanner(text: String, canUndo: Boolean, canShift: Boolean = false) {
         bannerText.text = text
         (banner.getChildAt(1)).visibility = if (canUndo) View.VISIBLE else View.GONE
         (banner.getChildAt(2)).visibility = if (canShift) View.VISIBLE else View.GONE
-        if (!canShift) { shiftTarget = null; shiftRunning = false }
+        // callers set the new target afterwards, so an earlier one never stays behind
+        shiftTarget = null
+        shiftRunning = false
+        shiftSleep = false
         handler.removeCallbacks(hideBanner)
         banner.animate().cancel()
         banner.alpha = 0f
@@ -371,6 +382,7 @@ class MainActivity : Activity() {
         val delta = -5 * MIN
         val newStart = when {
             shiftRunning -> Feeding.shiftRunningStart(this, delta)
+            shiftSleep -> Sleep.shiftStart(this, delta)
             shiftTarget != null -> Feeding.shiftEntry(this, shiftTarget!!, delta)
             else -> null
         }
@@ -379,11 +391,13 @@ class MainActivity : Activity() {
             return
         }
         haptic(true)
-        val text = if (shiftRunning) "$shiftTitle ${L.t("elindítva", "gestartet", "started")} · ${hhmm(newStart)}" else "${L.entry(shiftTitle)} · ${hhmm(newStart)}"
+        val text = if (shiftRunning || shiftSleep) "$shiftTitle ${L.t("elindítva", "gestartet", "started")} · ${hhmm(newStart)}" else "${L.entry(shiftTitle)} · ${hhmm(newStart)}"
         val keepRunning = shiftRunning
+        val keepSleep = shiftSleep
         val keepTarget = shiftTarget
-        showBanner(text, canUndo = !keepRunning, canShift = true)
+        showBanner(text, canUndo = !keepRunning && !keepSleep, canShift = true)
         shiftRunning = keepRunning
+        shiftSleep = keepSleep
         shiftTarget = keepTarget
         FeedWidget.refreshAll(this)
         refresh()
@@ -484,6 +498,9 @@ class MainActivity : Activity() {
         if (sum.formulaMl > 0) chip("${L.t("táp", "Säuglingsmilch", "formula")} ${sum.formulaMl} ml")
         if (sum.breastMilkMl > 0) chip("${L.t("anyatej", "Muttermilch", "breast milk")} ${sum.breastMilkMl} ml")
         if (sum.pumpedMl > 0) chip("${L.t("pumpa", "abgepumpt", "pumped")} ${sum.pumpedMl} ml")
+        sleepSince = Sleep.runningSince(this)
+        sleepChip = chip("")
+        updateSleep()
         sum.lastWeight?.let { chip("$it g") }
 
         btnVitamin.text = if (sum.vitaminToday) L.t("D-vitamin ma kész", "Vitamin D heute erledigt", "Vitamin D done today") else L.t("D-vitamin", "Vitamin D", "Vitamin D")
@@ -908,6 +925,47 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    // ---- sleep ----
+
+    private fun toggleSleep() {
+        if (Sleep.runningSince(this) != null) {
+            val saved = Sleep.stop(this)
+            haptic(true)
+            if (saved != null) lastUri = saved
+            showBanner(
+                if (saved != null) L.t("Alvás mentve", "Schlaf gespeichert", "Sleep saved") else L.t("Leállítva", "Gestoppt", "Stopped"),
+                canUndo = saved != null,
+            )
+        } else if (Sleep.start(this)) {
+            haptic(true)
+            shiftTitle = L.t("Alvás", "Schlaf", "Sleep")
+            showBanner("$shiftTitle ${L.t("elindítva", "gestartet", "started")} · ${hhmm(Sleep.runningSince(this) ?: System.currentTimeMillis())}", canUndo = false, canShift = true)
+            shiftSleep = true
+        } else {
+            haptic(false)
+            showBanner(L.t("Nem sikerült menteni – naptár beállítva?", "Speichern fehlgeschlagen – Kalender gewählt?", "Couldn't save – calendar chosen?"), canUndo = false)
+        }
+        FeedWidget.refreshAll(this) // a running feed may have ended
+        refresh()
+    }
+
+    /** Button: running time while asleep. Chip: total since midnight, hidden until there is some. */
+    private fun updateSleep() {
+        val since = sleepSince
+        if (since == null) {
+            btnSleep.text = L.t("Elaludt", "Eingeschlafen", "Fell asleep")
+            styleButton(btnSleep, c(R.color.neutral), c(R.color.on_neutral))
+        } else {
+            val mins = maxOf(0L, (System.currentTimeMillis() - since) / 60_000)
+            btnSleep.text = "${L.t("Alszik", "Schläft", "Asleep")} · ${mins / 60}:${"%02d".format(mins % 60)}\n" +
+                L.t("koppints, ha felébredt", "tippen, wenn er aufwacht", "tap when he wakes up")
+            styleButton(btnSleep, SLEEP, Color.WHITE)
+        }
+        val today = Sleep.minutesToday(this)
+        sleepChip?.text = "${L.t("alvás", "Schlaf", "sleep")} ${L.hm(today)}"
+        sleepChip?.visibility = if (today > 0) View.VISIBLE else View.GONE
+    }
+
     // ---- voice (test feature) ----
 
     private fun listen() {
@@ -1095,8 +1153,8 @@ class MainActivity : Activity() {
         ).apply { bottomMargin = dp(12) }
     }
 
-    private fun chip(text: String) {
-        chips.addView(TextView(this).apply {
+    private fun chip(text: String): TextView {
+        val view = TextView(this).apply {
             this.text = text
             textSize = 13f
             setTextColor(c(R.color.text))
@@ -1105,9 +1163,11 @@ class MainActivity : Activity() {
                 setColor(c(R.color.chip))
                 cornerRadius = dp(16).toFloat()
             }
-        }, LinearLayout.LayoutParams(
+        }
+        chips.addView(view, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { marginEnd = dp(6) })
+        return view
     }
 
     private fun link(text: String, onClick: () -> Unit) = TextView(this).apply {
@@ -1179,6 +1239,7 @@ class MainActivity : Activity() {
 
     private companion object {
         val ACTIVE = Color.parseColor("#D6336C")
+        val SLEEP = Color.parseColor("#4A5AA8")
         val STOP = Color.parseColor("#4A4650")
         val PEE = Color.parseColor("#F2C14E")
         val PEE_TEXT = Color.parseColor("#3A2E05")

@@ -142,6 +142,7 @@ object Feeding {
         val open = openFeeds(ctx)
         if (open.firstOrNull()?.side == side) return null
         val closed = open.mapNotNull { close(ctx, it) }.firstOrNull()
+        Sleep.stop(ctx) // eating ends a running sleep, also from the widget and the watch
         val now = System.currentTimeMillis()
         logEvent(ctx, runningTitle(side, now), now, now + 60_000)
         requestSync(ctx)
